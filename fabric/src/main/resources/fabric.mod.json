@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "ecology",
+  "version": "${version}",
+  "name": "Ecology",
+  "description": "Herds, hunger, food chains and living land for Minecraft's animals.",
+  "authors": ["TerrorThomaz"],
+  "contact": {
+    "sources": "https://github.com/TerrorThomaz/Ecology"
+  },
+  "environment": "*",
+  "entrypoints": {
+    "main": ["io.github.terrorthomaz.ecology.EcologyMod"],
+    "client": ["io.github.terrorthomaz.ecology.client.EcologyClient"]
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "${minecraft_version}",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

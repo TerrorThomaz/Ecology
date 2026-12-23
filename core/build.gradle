@@ -1,0 +1,23 @@
+// The ecology rules in plain Java. Never add Minecraft or Fabric here: keeping them
+// out is what lets the rules be tested without the game and survive version updates.
+plugins {
+    id 'java-library'
+}
+
+base {
+    archivesName = 'ecology-core'
+}
+
+dependencies {
+    // Minecraft ships Gson, so the mod does not bundle its own copy.
+    compileOnly 'com.google.code.gson:gson:2.13.2'
+
+    testImplementation 'com.google.code.gson:gson:2.13.2'
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+}

@@ -46,6 +46,10 @@ public final class HerdAnimal {
         playerDistance = newPlayerDistance;
     }
 
+    public Species species() {
+        return species;
+    }
+
     public double x() {
         return x;
     }

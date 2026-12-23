@@ -1,12 +1,15 @@
 package io.github.terrorthomaz.ecology.herd;
 
+import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
 import io.github.terrorthomaz.ecology.core.herd.Order;
 import java.util.EnumSet;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.goal.EatBlockGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.LandRandomPos;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -14,11 +17,13 @@ import net.minecraft.world.phys.Vec3;
  * following a parent have a higher priority and interrupt this one.
  */
 final class HerdGoal extends Goal {
+    private static final double STEEPEST_DROP = 3;
+
     private final PathfinderMob mob;
     private final HerdAnimal animal;
     private final Herds herds;
-    /** Minecraft's own eating, for its animation and for its rules about changing the ground. */
-    private final EatBlockGoal eating;
+    /** For grazers this is Minecraft's own eating, with its rules about changing the ground. */
+    private final Goal eating;
 
     private int seenOrder;
     private boolean ate;
@@ -27,7 +32,7 @@ final class HerdGoal extends Goal {
         this.mob = mob;
         this.animal = animal;
         this.herds = herds;
-        this.eating = new EatBlockGoal(mob);
+        this.eating = animal.species() == Species.PIG ? new RootGoal(mob) : new EatBlockGoal(mob);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
     }
 
@@ -51,13 +56,33 @@ final class HerdGoal extends Goal {
             return;
         }
         long started = System.nanoTime();
+        if (order.isExact()) {
+            // Two blocks away is close enough, because the spot itself may be taken.
+            mob.getNavigation().moveTo(mob.getNavigation().createPath(
+                    BlockPos.containing(order.x(), order.y(), order.z()), 2), order.speed());
+            herds.charge(System.nanoTime() - started);
+            return;
+        }
         Vec3 wish = new Vec3(order.x(), mob.getY(), order.z());
         int reach = Math.max(3, (int) Math.ceil(wish.distanceTo(mob.position())));
         Vec3 ground = LandRandomPos.getPosTowards(mob, reach, 4, wish);
-        if (ground != null) {
+        if (ground != null && isSafe(ground)) {
             mob.getNavigation().moveTo(ground.x, ground.y, ground.z, order.speed());
         }
         herds.charge(System.nanoTime() - started);
+    }
+
+    /** A whole herd that walks along a cliff or into a cave ends up pushing its members off a ledge. */
+    private boolean isSafe(Vec3 ground) {
+        double drop = mob.getY() - ground.y;
+        boolean entersCave = drop >= 1 && isOutside(mob.position()) && !isOutside(ground);
+        return drop < STEEPEST_DROP && !entersCave;
+    }
+
+    private boolean isOutside(Vec3 pos) {
+        BlockPos block = BlockPos.containing(pos);
+        return mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, block.getX(), block.getZ())
+                <= block.getY() + 1;
     }
 
     @Override
@@ -71,6 +96,9 @@ final class HerdGoal extends Goal {
     @Override
     public void tick() {
         if (ate) {
+            // Only sheep have an eating animation. The others at least lower their heads.
+            Vec3 look = mob.getLookAngle();
+            mob.getLookControl().setLookAt(mob.getX() + look.x, mob.getY(), mob.getZ() + look.z);
             eating.tick();
         }
     }

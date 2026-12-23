@@ -7,18 +7,21 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Checks that the herd rules really move, feed and water sheep inside Minecraft. */
+/** Checks that the herd rules really move, feed and water animals inside Minecraft. */
 public final class HerdGameTest {
-    /** Far enough apart that sheep from two tests do not become one herd. */
+    /** Far enough apart that animals from two tests do not become one herd. */
     private static final int APART = 80;
 
     @GameTest(padding = APART)
@@ -33,7 +36,7 @@ public final class HerdGameTest {
     @GameTest(maxTicks = 2_000, padding = APART)
     public void hungrySheepEats(GameTestHelper helper) {
         pen(helper);
-        HerdAnimal sheep = summon(helper, 0.9F, 0);
+        HerdAnimal sheep = summon(helper, "sheep", 0.9F, 0);
         helper.succeedWhen(() -> helper.assertTrue(sheep.needs().hunger() < 0.8F,
                 "the sheep should eat, hunger: " + sheep.needs().hunger()));
     }
@@ -42,14 +45,50 @@ public final class HerdGameTest {
     public void thirstySheepDrinks(GameTestHelper helper) {
         pen(helper);
         helper.setBlock(new BlockPos(5, 0, 5), Blocks.WATER);
-        HerdAnimal sheep = summon(helper, 0, 0.9F);
+        HerdAnimal sheep = summon(helper, "sheep", 0, 0.9F);
         helper.succeedWhen(() -> helper.assertTrue(sheep.needs().thirst() < 0.2F,
                 "the sheep should drink, thirst: " + sheep.needs().thirst()));
     }
 
+    @GameTest(maxTicks = 2_000, padding = APART)
+    public void hungryCowEats(GameTestHelper helper) {
+        pen(helper);
+        HerdAnimal cow = summon(helper, "cow", 0.9F, 0);
+        helper.succeedWhen(() -> helper.assertTrue(cow.needs().hunger() < 0.8F,
+                "the cow should eat, hunger: " + cow.needs().hunger()));
+    }
+
+    @GameTest(maxTicks = 2_000, padding = APART)
+    public void hungryPigDigsForRootsAndLeavesTheGround(GameTestHelper helper) {
+        pen(helper);
+        HerdAnimal pig = summon(helper, "pig", 0.9F, 0);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(pig.needs().hunger() < 0.8F, "the pig should eat, hunger: " + pig.needs().hunger());
+            for (int x = 1; x < 7; x++) {
+                for (int z = 1; z < 7; z++) {
+                    helper.assertBlockPresent(Blocks.GRASS_BLOCK, new BlockPos(x, 0, z));
+                }
+            }
+        });
+    }
+
+    @GameTest(maxTicks = 100, padding = APART)
+    public void watchDescribesTheAnimalInView(GameTestHelper helper) {
+        summon(helper, "cow", 0.5F, 0);
+        Vec3 at = at(helper);
+        ServerPlayer player = TestPlayer.join(helper.getLevel(), "watcher", at.x - 5, at.y, at.z);
+        player.lookAt(EntityAnchorArgument.Anchor.EYES, at.add(0, 0.7, 0));
+        helper.runAfterDelay(1, () -> {
+            String line = EcologyMod.herdWatch().describe(player);
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            helper.assertTrue(line.startsWith("cow: ") && line.contains("hungry 50%"), "unexpected line: " + line);
+            helper.succeed();
+        });
+    }
+
     @GameTest(padding = APART)
     public void needsAreSavedWithTheAnimal(GameTestHelper helper) {
-        summon(helper, 0.5F, 0.25F);
+        summon(helper, "sheep", 0.5F, 0.25F);
         // The command reads what Minecraft would write to disk.
         String needs = "\"fabric:attachments\".\"ecology:needs\"";
         helper.runAfterDelay(15, () -> {
@@ -71,11 +110,11 @@ public final class HerdGameTest {
         }
     }
 
-    /** Loads a sheep from saved data, so these tests also cover reading needs back. */
-    private static HerdAnimal summon(GameTestHelper helper, float hunger, float thirst) {
-        helper.assertTrue(run(helper, String.format(Locale.ROOT, "summon sheep ~ ~ ~ {\"fabric:attachments\":"
-                + "{\"ecology:needs\":{hunger:%.2ff,thirst:%.2ff,tiredness:0f}}}", hunger, thirst)), "summon should work");
-        List<Sheep> found = helper.getLevel().getEntitiesOfClass(Sheep.class,
+    /** Loads an animal from saved data, so these tests also cover reading needs back. */
+    private static HerdAnimal summon(GameTestHelper helper, String kind, float hunger, float thirst) {
+        helper.assertTrue(run(helper, String.format(Locale.ROOT, "summon %s ~ ~ ~ {\"fabric:attachments\":"
+                + "{\"ecology:needs\":{hunger:%.2ff,thirst:%.2ff,tiredness:0f}}}", kind, hunger, thirst)), "summon should work");
+        List<Animal> found = helper.getLevel().getEntitiesOfClass(Animal.class,
                 AABB.ofSize(at(helper), 2, 2, 2));
         HerdAnimal animal = EcologyMod.herds().find(found.getFirst());
         helper.assertTrue(Math.abs(animal.needs().hunger() - hunger) < 0.01F, "hunger should be read back");

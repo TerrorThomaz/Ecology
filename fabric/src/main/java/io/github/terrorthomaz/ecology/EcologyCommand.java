@@ -2,6 +2,7 @@ package io.github.terrorthomaz.ecology;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.terrorthomaz.ecology.core.EcologySettings;
 import io.github.terrorthomaz.ecology.core.Feature;
 import io.github.terrorthomaz.ecology.core.Species;
@@ -13,13 +14,18 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
-/** {@code /ecology} shows what is switched on and how busy the herds are. */
+/**
+ * {@code /ecology} shows what is switched on and how busy the herds are.
+ * {@code /ecology watch} keeps showing the needs of the animal the player looks at.
+ */
 final class EcologyCommand {
     private EcologyCommand() {
     }
 
     static LiteralArgumentBuilder<CommandSourceStack> create() {
-        return Commands.literal(EcologyMod.MOD_ID).executes(EcologyCommand::showStatus);
+        return Commands.literal(EcologyMod.MOD_ID)
+                .executes(EcologyCommand::showStatus)
+                .then(Commands.literal("watch").executes(EcologyCommand::toggleWatch));
     }
 
     private static int showStatus(CommandContext<CommandSourceStack> context) {
@@ -37,6 +43,13 @@ final class EcologyCommand {
                 animals, groups, herds.averageMillis(), herds.lastReport().waiting());
         context.getSource().sendSuccess(() -> Component.literal(
                 "Ecology features: " + features + "\nSpecies: " + species + "\nNow: " + load), false);
+        return 1;
+    }
+
+    private static int toggleWatch(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        boolean on = EcologyMod.herdWatch().toggle(context.getSource().getPlayerOrException());
+        context.getSource().sendSuccess(() -> Component.literal(
+                on ? "Look at an animal to see its needs. Use /ecology watch again to stop." : "Stopped watching."), false);
         return 1;
     }
 

@@ -105,7 +105,7 @@ public final class HerdWorld {
                 HerdPlanner.plan(herd, herds, land, now, random);
             }
             if (herd.activity == Activity.DRINK && land.canDrink(animal)) {
-                animal.needs = animal.needs.afterDrink();
+                drink(animal, herd, now);
             }
             Order order = Steering.choose(animal, herd, grid.neighbours(animal), land, random);
             // Without needs nothing makes a sheep stop eating, so it eats only now and then.
@@ -117,6 +117,20 @@ public final class HerdWorld {
         animal.decidedAt = now;
         animal.dueAt = now + ticksUntilNextTurn(animal);
         enqueue(animal);
+    }
+
+    private static void drink(HerdAnimal animal, Herd herd, long now) {
+        if (animal.needs.thirst() > 0.1F) {
+            // The first one there has found a place at the shore that can be reached, and the herd follows.
+            // Not to a pool far below, such as in a cave.
+            if (!herd.shoreFound && Math.abs(animal.y - herd.y) < 6) {
+                herd.destination = new Spot(animal.x, animal.y, animal.z);
+                herd.knownWater = herd.destination;
+                herd.shoreFound = true;
+            }
+            herd.drankAt = now;
+        }
+        animal.needs = animal.needs.afterDrink();
     }
 
     private int ticksUntilNextTurn(HerdAnimal animal) {

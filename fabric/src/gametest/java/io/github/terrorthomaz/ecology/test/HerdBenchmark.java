@@ -1,14 +1,17 @@
 package io.github.terrorthomaz.ecology.test;
 
 import io.github.terrorthomaz.ecology.EcologyMod;
+import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.Herd;
 import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
 import io.github.terrorthomaz.ecology.core.herd.HerdWorld;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.SplittableRandom;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -16,8 +19,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -25,7 +29,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
  * Measures how herds scale on a real server: {@code ./gradlew :fabric:runBenchmark}.
  *
  * <p>Crowding (more animals in one place) and spreading out (more places) are measured apart.
- * {@code -Decology.benchmark=soak} follows one herd for three in-game days instead.
+ * {@code -Decology.benchmark=soak} follows a herd of each species for three in-game days instead.
  */
 public final class HerdBenchmark implements ModInitializer {
     private static final int SETTLE_TICKS = 400;
@@ -63,6 +67,8 @@ public final class HerdBenchmark implements ModInitializer {
         if (mode == null) {
             return;
         }
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> say("%d,%s died: %s at %s".formatted(
+                ticks, entity.getType().toShortString(), source.getMsgId(), entity.blockPosition().toShortString())));
         ServerTickEvents.START_SERVER_TICK.register(server -> tickStarted = System.nanoTime());
         ServerTickEvents.END_SERVER_TICK.register(mode.equals("soak") ? this::soak : this::scale);
     }
@@ -149,13 +155,13 @@ public final class HerdBenchmark implements ModInitializer {
         SplittableRandom random = new SplittableRandom(scenario);
         int groups = now.apart ? now.players : 1;
         for (ServerPlayer player : players.subList(0, groups)) {
-            spawn(server.overworld(), random, now.animals / groups, player.getBlockX(), player.getBlockZ());
+            spawn(server.overworld(), EntityTypes.SHEEP, random, now.animals / groups, player.getBlockX(), player.getBlockZ());
         }
         server.tickRateManager().requestGameToSprint(SETTLE_TICKS + MEASURE_TICKS + 1);
     }
 
     /** Puts herds of ten within 40 blocks of a player. */
-    private void spawn(ServerLevel level, SplittableRandom random, int count, int x, int z) {
+    private void spawn(ServerLevel level, EntityType<? extends Mob> type, SplittableRandom random, int count, int x, int z) {
         double herdX = 0;
         double herdZ = 0;
         for (int i = 0; i < count; i++) {
@@ -163,13 +169,13 @@ public final class HerdBenchmark implements ModInitializer {
                 herdX = x + random.nextDouble(-40, 40);
                 herdZ = z + random.nextDouble(-40, 40);
             }
-            Sheep sheep = EntityTypes.SHEEP.create(level, EntitySpawnReason.COMMAND);
+            Mob animal = type.create(level, EntitySpawnReason.COMMAND);
             double sx = herdX + random.nextDouble(-5, 5);
             double sz = herdZ + random.nextDouble(-5, 5);
-            sheep.setPos(sx, ground(level, sx, sz), sz);
-            sheep.setPersistenceRequired();
-            level.addFreshEntity(sheep);
-            animals.add(sheep);
+            animal.setPos(sx, ground(level, sx, sz), sz);
+            animal.setPersistenceRequired();
+            level.addFreshEntity(animal);
+            animals.add(animal);
         }
     }
 
@@ -202,7 +208,10 @@ public final class HerdBenchmark implements ModInitializer {
             BlockPos start = level.getRespawnData().pos();
             int x = start.getX();
             int z = start.getZ();
-            players.add(TestPlayer.join(level, "shepherd", x, ground(level, x, z), z));
+            // One player per species, because their herds go their own way.
+            for (Species species : Species.values()) {
+                players.add(TestPlayer.join(level, species.key() + "herder", x, ground(level, x, z), z));
+            }
             loading = true;
             return;
         }
@@ -213,29 +222,36 @@ public final class HerdBenchmark implements ModInitializer {
             loading = false;
             int x = players.getFirst().getBlockX();
             int z = players.getFirst().getBlockZ();
-            spawn(level, new SplittableRandom(5), 20, x, z);
+            SplittableRandom random = new SplittableRandom(5);
+            spawn(level, EntityTypes.SHEEP, random, 20, x, z);
+            spawn(level, EntityTypes.COW, random, 10, x, z);
+            spawn(level, EntityTypes.PIG, random, 6, x, z);
             server.tickRateManager().requestGameToSprint(DAYS * DAY + 1);
-            say("tick,alive,herds,largest herd,activity,x,z,nearest water,average distance to centre,hunger,thirst,tiredness");
+            say("tick,species,alive,herds,largest herd,activity,x,z,nearest water,hunger,thirst,highest thirst,tiredness");
             return;
         }
         ticks++;
         if (ticks % 1_000 == 0) {
             HerdWorld world = EcologyMod.herds().worlds().iterator().next();
-            Herd herd = world.herds().stream().max((a, b) -> Integer.compare(a.size(), b.size())).orElseThrow();
-            List<HerdAnimal> members = world.animals().stream().filter(animal -> animal.herd() == herd).toList();
-            say(String.format(Locale.ROOT, "%d,%d,%d,%d,%s,%.0f,%.0f,%d,%.1f,%.2f,%.2f,%.2f", ticks,
-                    animals.stream().filter(Entity::isAlive).count(), world.herds().size(), herd.size(),
-                    herd.activity(), herd.x(), herd.z(), waterDistance(level, herd),
-                    members.stream().mapToDouble(a -> Math.hypot(a.x() - herd.x(), a.z() - herd.z())).average().orElse(0),
-                    members.stream().mapToDouble(a -> a.needs().hunger()).average().orElse(0),
-                    members.stream().mapToDouble(a -> a.needs().thirst()).average().orElse(0),
-                    members.stream().mapToDouble(a -> a.needs().tiredness()).average().orElse(0)));
-            // Follow the herd like a player would, so its chunks stay loaded.
-            TestPlayer.move(players.getFirst(), herd.x(), ground(level, herd.x(), herd.z()), herd.z());
+            for (Species species : Species.values()) {
+                follow(level, world, species);
+            }
         }
         if (ticks == DAYS * DAY) {
             server.halt(false);
         }
+    }
+
+    private void follow(ServerLevel level, HerdWorld world, Species species) {
+        List<HerdAnimal> all = world.animals().stream().filter(animal -> animal.species() == species).toList();
+        List<Herd> herds = world.herds().stream().filter(herd -> herd.species() == species).toList();
+        Herd herd = herds.stream().max(Comparator.comparingInt(Herd::size)).orElseThrow();
+        say(String.format(Locale.ROOT, "%d,%s,%d,%d,%d,%s,%.0f,%.0f,%d,%.2f,%.2f,%.2f,%.2f", ticks, species.key(),
+                all.size(), herds.size(), herd.size(), herd.activity(), herd.x(), herd.z(), waterDistance(level, herd),
+                herd.hunger(), herd.thirst(),
+                all.stream().mapToDouble(animal -> animal.needs().thirst()).max().orElse(0), herd.tiredness()));
+        // Follow the herd like a player would, so its chunks stay loaded.
+        TestPlayer.move(players.get(species.ordinal()), herd.x(), ground(level, herd.x(), herd.z()), herd.z());
     }
 
     /** Looks at every column, unlike the mod, to tell a dry area from a search that misses water. */

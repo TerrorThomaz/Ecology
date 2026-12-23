@@ -19,9 +19,11 @@ loom {
     }
 }
 
-// Read when a benchmark run is configured: -Pbenchmark=soak, and -PbenchmarkDir to keep runs apart.
+// Read when a benchmark run is configured: -Pbenchmark=soak, -PbenchmarkSeed for another world,
+// and -PbenchmarkDir to keep runs apart.
 def benchmarkMode = providers.gradleProperty('benchmark').getOrElse('scale')
 def benchmarkDir = providers.gradleProperty('benchmarkDir').getOrElse('benchmark')
+def benchmarkSeed = providers.gradleProperty('benchmarkSeed').getOrElse('4')
 
 fabricApi {
     configureTests {
@@ -73,9 +75,9 @@ tasks.named('runBenchmark') {
         new File(folder, 'eula.txt').text = 'eula=true\n'
         new File(folder, 'server.properties').text = """\
             server-ip=127.0.0.1
-            server-port=25601
+            server-port=0
             online-mode=false
-            level-seed=4
+            level-seed=${benchmarkSeed}
             level-type=minecraft\\:${world}
             """.stripIndent()
         // Every run starts in a new world.

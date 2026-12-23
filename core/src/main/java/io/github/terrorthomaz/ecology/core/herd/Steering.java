@@ -8,7 +8,8 @@ import java.util.random.RandomGenerator;
  * See docs/BOIDS.md. Unlike birds, land animals mostly stand still and take short walks.
  */
 final class Steering {
-    private static final double PERSONAL_SPACE = 2.5;
+    /** From here on, a thirsty animal walks to the water by itself. */
+    private static final double NEAR_WATER = 16;
 
     private Steering() {
     }
@@ -36,6 +37,15 @@ final class Steering {
 
         switch (herd.activity) {
             case TRAVEL, DRINK -> {
+                double left = herd.destination.distanceTo(animal.x, animal.z);
+                if (herd.activity == Herd.Activity.DRINK && left < NEAR_WATER) {
+                    if (!Double.isNaN(herd.destination.y())) {
+                        return Order.walkExactly(herd.destination.x(), herd.destination.y(), herd.destination.z(), 1.0);
+                    }
+                    // Waiting for the herd here would keep the ones at the back away from the water.
+                    push.towards(herd.destination.x() - animal.x, herd.destination.z() - animal.z, 1);
+                    return push.walk(animal, Math.clamp(left, 2, 7), 1.0);
+                }
                 push.towards(herd.destination.x() - animal.x, herd.destination.z() - animal.z, 1);
                 push.towards(centreX, centreZ, 0.6 * Math.min(1, fromCentre / comfort));
                 push.follow(neighbours, 0.5);
@@ -83,12 +93,13 @@ final class Steering {
         }
 
         void keepSpace(HerdAnimal animal, List<HerdAnimal> neighbours) {
+            double space = Habits.of(animal.species).personalSpace();
             for (HerdAnimal other : neighbours) {
                 double dx = animal.x - other.x;
                 double dz = animal.z - other.z;
                 double distance = Math.hypot(dx, dz);
-                if (distance < PERSONAL_SPACE) {
-                    towards(dx, dz, 0.4 * (PERSONAL_SPACE - distance) / PERSONAL_SPACE);
+                if (distance < space) {
+                    towards(dx, dz, 0.4 * (space - distance) / space);
                 }
             }
         }

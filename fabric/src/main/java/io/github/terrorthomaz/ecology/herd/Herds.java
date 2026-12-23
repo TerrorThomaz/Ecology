@@ -27,14 +27,17 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.goal.EatBlockGoal;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.animal.sheep.Sheep;
 
 /** Connects real animals to the herd rules in the core. */
 public final class Herds {
     /** A tenth of a game tick, shared by every herd on the server. */
     private static final long BUDGET_NANOS = 5_000_000;
-    /** Where Minecraft puts its own wandering, below danger, breeding and food. */
-    private static final int PRIORITY = 5;
+    /** Used when an animal has no wandering of its own to replace. */
+    private static final int DEFAULT_PRIORITY = 6;
 
     private static final Codec<Needs> NEEDS_CODEC = RecordCodecBuilder.create(needs -> needs.group(
             Codec.FLOAT.fieldOf("hunger").forGetter(Needs::hunger),
@@ -77,6 +80,12 @@ public final class Herds {
         return levels.values().stream().map(LevelHerds::world).toList();
     }
 
+    /** The herds of one dimension, or null when it has none. */
+    HerdWorld world(ServerLevel level) {
+        LevelHerds herds = levels.get(level);
+        return herds == null ? null : herds.world;
+    }
+
     /** The core's view of a real animal, or null when the ecology does not control it. */
     public HerdAnimal find(Entity entity) {
         LevelHerds herds = entity.level() instanceof ServerLevel level ? levels.get(level) : null;
@@ -88,7 +97,12 @@ public final class Herds {
     }
 
     private static Species speciesOf(Entity entity) {
-        return entity instanceof Sheep ? Species.SHEEP : null;
+        return switch (entity) {
+            case Sheep sheep -> Species.SHEEP;
+            case Cow cow -> Species.COW;
+            case Pig pig -> Species.PIG;
+            default -> null;
+        };
     }
 
     private void add(Entity entity, ServerLevel level) {
@@ -104,9 +118,13 @@ public final class Herds {
                 mob.getX(), mob.getY(), mob.getZ());
         herds.animals.put(mob, animal);
         herds.world.add(animal, level.getServer().getTickCount());
+        // Take the place of Minecraft's wandering, which comes after danger, breeding and food.
+        int priority = mob.getGoalSelector().getAvailableGoals().stream()
+                .filter(goal -> goal.getGoal() instanceof RandomStrollGoal)
+                .mapToInt(WrappedGoal::getPriority).min().orElse(DEFAULT_PRIORITY);
         mob.getGoalSelector().removeAllGoals(goal ->
                 goal instanceof RandomStrollGoal || goal instanceof HerdGoal || goal instanceof EatBlockGoal);
-        mob.getGoalSelector().addGoal(PRIORITY, new HerdGoal(mob, animal, this));
+        mob.getGoalSelector().addGoal(priority, new HerdGoal(mob, animal, this));
     }
 
     private void remove(Entity entity, ServerLevel level) {

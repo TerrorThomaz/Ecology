@@ -27,7 +27,11 @@ final class Meadow implements Land {
     }
 
     HerdAnimal addSheep(double x, double z) {
-        HerdAnimal animal = new HerdAnimal(sheep.size(), Species.SHEEP, Needs.START, x, 64, z);
+        return add(Species.SHEEP, x, z);
+    }
+
+    HerdAnimal add(Species species, double x, double z) {
+        HerdAnimal animal = new HerdAnimal(sheep.size(), species, Needs.START, x, 64, z);
         sheep.add(animal);
         world.add(animal, now);
         return animal;
@@ -76,19 +80,20 @@ final class Meadow implements Land {
     }
 
     @Override
-    public Optional<Spot> findWater(double x, double y, double z, RandomGenerator random) {
-        return Optional.ofNullable(lake).filter(spot -> spot.distanceTo(x, z) < 64);
+    public Optional<Spot> findWater(double x, double y, double z, Spot avoid, RandomGenerator random) {
+        return Optional.ofNullable(lake).filter(spot -> spot.distanceTo(x, z) < 64
+                && (avoid == null || avoid.distanceTo(spot.x(), spot.z()) > 24));
     }
 
     @Override
-    public Optional<Spot> findPasture(double x, double z, RandomGenerator random) {
+    public Optional<Spot> findPasture(Species species, double x, double z, RandomGenerator random) {
         double angle = random.nextDouble(2 * Math.PI);
         // Stay around the lake, as a real herd does because of water.
         return Optional.of(new Spot(x * 0.7 + 18 * Math.cos(angle), z * 0.7 + 18 * Math.sin(angle)));
     }
 
     @Override
-    public double pasture(double x, double z, RandomGenerator random) {
+    public double pasture(Species species, double x, double z, RandomGenerator random) {
         return 1;
     }
 

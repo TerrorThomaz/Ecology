@@ -12,9 +12,9 @@ The mod is inspired by Klei Wright's video
 
 ## Status
 
-Sheep live in herds: they get hungry, thirsty and tired, and the herd grazes, drinks, rests and
-moves on together. Cows and pigs come next, then the food chain, living land, the server for friends
-and new species. Hunger and thirst do not hurt animals yet.
+Sheep, cows and pigs live in herds: they get hungry, thirsty and tired, and the herd eats, drinks,
+rests and moves on together. Cows stand in wide, loose herds. Pigs stay in small, close families and
+dig for roots. The food chain comes next, then living land, the server for friends and new species. Hunger and thirst do not hurt animals yet.
 
 ## Layout
 
@@ -39,7 +39,7 @@ You need Java 25. On Arch and CachyOS that is the `jdk25-openjdk` package.
 | `./gradlew :fabric:runClient` | Opens the game with the mod |
 | `./gradlew :fabric:runClientGameTest` | Opens the game, joins a test world and takes screenshots |
 | `./gradlew :fabric:runBenchmark` | Measures crowded and spread-out herds on a real server |
-| `./gradlew :fabric:runBenchmark -Pbenchmark=soak` | Follows one herd for three in-game days |
+| `./gradlew :fabric:runBenchmark -Pbenchmark=soak` | Follows sheep, cows and pigs for three in-game days in a natural world |
 
 The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It also needs
 [Fabric API](https://modrinth.com/mod/fabric-api).
@@ -53,7 +53,8 @@ The first start creates these files in `config/ecology`. Changes apply after a r
 
 If a file has a mistake in it, the mod leaves the file alone, uses the defaults and says so in the
 log. In the game, `/ecology` shows what is on, how many animals and herds there are, and how much
-time the ecology takes per tick.
+time the ecology takes per tick. `/ecology watch` keeps showing the needs of the animal you look at
+and what its herd is doing.
 
 ## Scaling
 

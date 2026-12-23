@@ -1,5 +1,6 @@
 package io.github.terrorthomaz.ecology.core.herd;
 
+import io.github.terrorthomaz.ecology.core.Species;
 import java.util.Optional;
 import java.util.random.RandomGenerator;
 
@@ -10,13 +11,14 @@ import java.util.random.RandomGenerator;
 public interface Land {
     boolean isNight();
 
-    Optional<Spot> findWater(double x, double y, double z, RandomGenerator random);
+    /** Water near here, but not around {@code avoid}, which may be null. */
+    Optional<Spot> findWater(double x, double y, double z, Spot avoid, RandomGenerator random);
 
-    /** A place with more grass than here, if there is one nearby. */
-    Optional<Spot> findPasture(double x, double z, RandomGenerator random);
+    /** A place with more food for this species than here, if there is one nearby. */
+    Optional<Spot> findPasture(Species species, double x, double z, RandomGenerator random);
 
     /** How much of the ground around here can be eaten, from 0 to 1. */
-    double pasture(double x, double z, RandomGenerator random);
+    double pasture(Species species, double x, double z, RandomGenerator random);
 
     boolean canDrink(HerdAnimal animal);
 

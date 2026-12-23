@@ -3,6 +3,7 @@ package io.github.terrorthomaz.ecology.core.herd;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.Herd.Activity;
 import java.util.SplittableRandom;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,32 @@ class HerdBehaviorTest {
         thirsty.needs = new Needs(0, 0.95F, 0);
         meadow.run(3_000);
         assertTrue(thirsty.needs().thirst() < 0.5F, "thirst " + thirsty.needs());
+    }
+
+    @Test
+    void wholeHerdDrinksOnOneTrip() {
+        Meadow meadow = scattered(new Spot(40, 0), 24, 10);
+        meadow.sheep.forEach(sheep -> sheep.needs = new Needs(0, 0.7F, 0));
+        meadow.run(3_000);
+        for (HerdAnimal sheep : meadow.sheep) {
+            assertTrue(sheep.needs().thirst() < 0.3F, "thirst " + sheep.needs());
+        }
+    }
+
+    @Test
+    void speciesFormSeparateHerds() {
+        Meadow meadow = new Meadow(null);
+        SplittableRandom random = new SplittableRandom(3);
+        for (int i = 0; i < 24; i++) {
+            meadow.add(Species.values()[i % 3], random.nextDouble(-8, 8), random.nextDouble(-8, 8));
+        }
+        meadow.run(6_000);
+        assertEquals(3, meadow.world.herds().size());
+        for (Herd herd : meadow.world.herds()) {
+            assertEquals(8, herd.size());
+            assertTrue(meadow.sheep.stream().filter(animal -> animal.herd() == herd)
+                    .allMatch(animal -> animal.species() == herd.species()));
+        }
     }
 
     @Test

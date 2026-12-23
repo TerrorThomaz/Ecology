@@ -5,13 +5,15 @@ import com.mojang.brigadier.context.CommandContext;
 import io.github.terrorthomaz.ecology.core.EcologySettings;
 import io.github.terrorthomaz.ecology.core.Feature;
 import io.github.terrorthomaz.ecology.core.Species;
+import io.github.terrorthomaz.ecology.herd.Herds;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
-/** {@code /ecology} shows which features and species are switched on. */
+/** {@code /ecology} shows what is switched on and how busy the herds are. */
 final class EcologyCommand {
     private EcologyCommand() {
     }
@@ -28,8 +30,13 @@ final class EcologyCommand {
         String species = Stream.of(Species.values())
                 .map(animal -> animal.key() + " " + onOff(settings.species().contains(animal)))
                 .collect(Collectors.joining(", "));
-        context.getSource().sendSuccess(
-                () -> Component.literal("Ecology features: " + features + "\nSpecies: " + species), false);
+        Herds herds = EcologyMod.herds();
+        int animals = herds.worlds().stream().mapToInt(world -> world.animals().size()).sum();
+        int groups = herds.worlds().stream().mapToInt(world -> world.herds().size()).sum();
+        String load = String.format(Locale.ROOT, "%d animals in %d herd(s), %.2f ms per tick, %d waiting",
+                animals, groups, herds.averageMillis(), herds.lastReport().waiting());
+        context.getSource().sendSuccess(() -> Component.literal(
+                "Ecology features: " + features + "\nSpecies: " + species + "\nNow: " + load), false);
         return 1;
     }
 

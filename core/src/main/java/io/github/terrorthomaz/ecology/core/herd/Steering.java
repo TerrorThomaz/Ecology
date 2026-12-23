@@ -1,0 +1,114 @@
+package io.github.terrorthomaz.ecology.core.herd;
+
+import java.util.List;
+import java.util.random.RandomGenerator;
+
+/**
+ * The boids rules for one land animal: keep some space, follow the neighbours, stay with the herd.
+ * See docs/BOIDS.md. Unlike birds, land animals mostly stand still and take short walks.
+ */
+final class Steering {
+    private static final double PERSONAL_SPACE = 2.5;
+
+    private Steering() {
+    }
+
+    static Order choose(HerdAnimal animal, Herd herd, List<HerdAnimal> neighbours, Land land, RandomGenerator random) {
+        double centreX = herd.x - animal.x;
+        double centreZ = herd.z - animal.z;
+        double fromCentre = Math.hypot(centreX, centreZ);
+        double comfort = herd.comfortRadius();
+
+        Push push = new Push();
+        push.keepSpace(animal, neighbours);
+
+        if (herd.activity == Herd.Activity.DRINK && animal.needs.thirst() < 0.1F) {
+            // Done drinking: step back and make room at the water.
+            push.towards(animal.x - herd.destination.x(), animal.z - herd.destination.z(), 0.3);
+            return fromCentre < comfort && random.nextBoolean() ? push.walk(animal, 3, 0.9) : Order.STAY;
+        }
+
+        // Before anything else, so an animal that cannot reach its herd does not starve on the way.
+        boolean settled = herd.activity == Herd.Activity.GRAZE || herd.activity == Herd.Activity.REST;
+        if (settled && animal.needs.hunger() > 0.7F && land.canEat(animal)) {
+            return Order.EAT;
+        }
+
+        switch (herd.activity) {
+            case TRAVEL, DRINK -> {
+                push.towards(herd.destination.x() - animal.x, herd.destination.z() - animal.z, 1);
+                push.towards(centreX, centreZ, 0.6 * Math.min(1, fromCentre / comfort));
+                push.follow(neighbours, 0.5);
+                return push.walk(animal, 7, fromCentre > 2 * comfort ? 1.2 : 1.0);
+            }
+            case REST -> {
+                if (fromCentre > comfort) {
+                    push.towards(centreX, centreZ, 1);
+                    return push.walk(animal, Math.min(6, fromCentre), 1.0);
+                }
+                return Order.STAY;
+            }
+            case GRAZE -> {
+                if (fromCentre > 1.3 * comfort) {
+                    push.towards(centreX, centreZ, 1);
+                    return push.walk(animal, Math.min(7, fromCentre), fromCentre > 3 * comfort ? 1.2 : 1.0);
+                }
+                if (animal.needs.hunger() > 0.2F && land.canEat(animal)) {
+                    return Order.EAT;
+                }
+                if (random.nextFloat() < 0.55F) {
+                    return Order.STAY;
+                }
+                double angle = random.nextDouble(2 * Math.PI);
+                push.towards(Math.cos(angle), Math.sin(angle), 1);
+                push.follow(neighbours, 0.3);
+                push.towards(centreX, centreZ, 0.3 * fromCentre / comfort);
+                return push.walk(animal, 2 + random.nextInt(3), 0.9);
+            }
+        }
+        throw new IllegalStateException("No steering for " + herd.activity);
+    }
+
+    /** Adds up the directions an animal is pulled in. */
+    private static final class Push {
+        private double x;
+        private double z;
+
+        void towards(double dx, double dz, double weight) {
+            double length = Math.hypot(dx, dz);
+            if (length > 1.0E-4) {
+                x += dx / length * weight;
+                z += dz / length * weight;
+            }
+        }
+
+        void keepSpace(HerdAnimal animal, List<HerdAnimal> neighbours) {
+            for (HerdAnimal other : neighbours) {
+                double dx = animal.x - other.x;
+                double dz = animal.z - other.z;
+                double distance = Math.hypot(dx, dz);
+                if (distance < PERSONAL_SPACE) {
+                    towards(dx, dz, 0.4 * (PERSONAL_SPACE - distance) / PERSONAL_SPACE);
+                }
+            }
+        }
+
+        void follow(List<HerdAnimal> neighbours, double weight) {
+            double sumX = 0;
+            double sumZ = 0;
+            for (HerdAnimal other : neighbours) {
+                sumX += other.headingX;
+                sumZ += other.headingZ;
+            }
+            towards(sumX, sumZ, weight);
+        }
+
+        Order walk(HerdAnimal animal, double distance, double speed) {
+            double length = Math.hypot(x, z);
+            if (length < 1.0E-4) {
+                return Order.STAY;
+            }
+            return Order.walk(animal.x + x / length * distance, animal.z + z / length * distance, speed);
+        }
+    }
+}

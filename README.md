@@ -12,9 +12,9 @@ The mod is inspired by Klei Wright's video
 
 ## Status
 
-The foundation is in place. The mod loads, reads its settings and has a status command, but it does
-not change any animals yet. Living herds come next, then the food chain, living land, the server
-for friends and new species.
+Sheep live in herds: they get hungry, thirsty and tired, and the herd grazes, drinks, rests and
+moves on together. Cows and pigs come next, then the food chain, living land, the server for friends
+and new species. Hunger and thirst do not hurt animals yet.
 
 ## Layout
 
@@ -37,7 +37,9 @@ You need Java 25. On Arch and CachyOS that is the `jdk25-openjdk` package.
 | --- | --- |
 | `./gradlew build` | Builds the mod and runs the core and in-game server tests |
 | `./gradlew :fabric:runClient` | Opens the game with the mod |
-| `./gradlew :fabric:runClientGameTest` | Opens the game, joins a test world and takes a screenshot |
+| `./gradlew :fabric:runClientGameTest` | Opens the game, joins a test world and takes screenshots |
+| `./gradlew :fabric:runBenchmark` | Measures crowded and spread-out herds on a real server |
+| `./gradlew :fabric:runBenchmark -Pbenchmark=soak` | Follows one herd for three in-game days |
 
 The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It also needs
 [Fabric API](https://modrinth.com/mod/fabric-api).
@@ -50,4 +52,11 @@ The first start creates these files in `config/ecology`. Changes apply after a r
 - `species/sheep.json`, `cow.json` and `pig.json` switch one animal off.
 
 If a file has a mistake in it, the mod leaves the file alone, uses the defaults and says so in the
-log. In the game, `/ecology` shows what is on.
+log. In the game, `/ecology` shows what is on, how many animals and herds there are, and how much
+time the ecology takes per tick.
+
+## Scaling
+
+All herds on the server share one budget of 5 ms per tick. Areas of 128 by 128 blocks take turns, so a
+crowded farm thinks less often without slowing the animals near another player. Animals far from
+players also think less often.

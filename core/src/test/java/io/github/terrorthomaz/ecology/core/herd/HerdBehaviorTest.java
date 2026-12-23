@@ -1,0 +1,105 @@
+package io.github.terrorthomaz.ecology.core.herd;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.terrorthomaz.ecology.core.herd.Herd.Activity;
+import java.util.SplittableRandom;
+import org.junit.jupiter.api.Test;
+
+class HerdBehaviorTest {
+    private static Meadow scattered(Spot lake, int count, double spread) {
+        Meadow meadow = new Meadow(lake);
+        SplittableRandom random = new SplittableRandom(7);
+        for (int i = 0; i < count; i++) {
+            meadow.addSheep(random.nextDouble(-spread, spread), random.nextDouble(-spread, spread));
+        }
+        return meadow;
+    }
+
+    @Test
+    void scatteredSheepGatherAndStayTogetherForThreeDays() {
+        Meadow meadow = scattered(new Spot(30, 0), 16, 25);
+        meadow.run(Meadow.DAY / 4);
+        int samples = 0;
+        int together = 0;
+        for (int i = 0; i < 3 * 24; i++) {
+            meadow.run(1_000);
+            samples++;
+            Herd largest = meadow.world.herds().getFirst();
+            if (largest.size() >= 15) {
+                together++;
+            }
+        }
+        assertTrue(together >= 0.95 * samples, "together in " + together + " of " + samples + " checks");
+    }
+
+    @Test
+    void needsStayUnderControlForThreeDays() {
+        Meadow meadow = scattered(new Spot(30, 0), 16, 15);
+        meadow.run(3 * Meadow.DAY);
+        assertTrue(meadow.drinks > 16, "every sheep should drink more than once, drinks: " + meadow.drinks);
+        for (HerdAnimal sheep : meadow.sheep) {
+            assertTrue(sheep.needs().hunger() < 0.9F, "hunger " + sheep.needs());
+            assertTrue(sheep.needs().thirst() < 0.9F, "thirst " + sheep.needs());
+            assertTrue(sheep.needs().tiredness() < 0.95F, "tiredness " + sheep.needs());
+        }
+    }
+
+    @Test
+    void oneVeryThirstySheepIsNotOutvoted() {
+        Meadow meadow = scattered(new Spot(30, 0), 16, 8);
+        meadow.sheep.forEach(sheep -> sheep.needs = new Needs(0, 0, 0));
+        HerdAnimal thirsty = meadow.sheep.getFirst();
+        thirsty.needs = new Needs(0, 0.95F, 0);
+        meadow.run(3_000);
+        assertTrue(thirsty.needs().thirst() < 0.5F, "thirst " + thirsty.needs());
+    }
+
+    @Test
+    void sheepKeepSomeSpace() {
+        Meadow meadow = scattered(new Spot(30, 0), 16, 8);
+        meadow.run(6_000);
+        double sum = 0;
+        for (HerdAnimal sheep : meadow.sheep) {
+            sum += meadow.sheep.stream().filter(other -> other != sheep)
+                    .mapToDouble(other -> Math.hypot(other.x - sheep.x, other.z - sheep.z)).min().orElseThrow();
+        }
+        assertTrue(sum / 16 > 0.8, "average distance to the nearest sheep: " + sum / 16);
+    }
+
+    @Test
+    void herdRestsAtNight() {
+        Meadow meadow = scattered(null, 10, 8);
+        meadow.now = 15_000;
+        meadow.run(2_000);
+        assertEquals(Activity.REST, meadow.world.herds().getFirst().activity());
+        double x = meadow.sheep.getFirst().x;
+        double z = meadow.sheep.getFirst().z;
+        meadow.run(2_000);
+        assertTrue(Math.hypot(meadow.sheep.getFirst().x - x, meadow.sheep.getFirst().z - z) < 6);
+    }
+
+    @Test
+    void loneSheepWalksToTheHerd() {
+        Meadow meadow = scattered(null, 10, 6);
+        meadow.addSheep(45, 0);
+        meadow.run(5_000);
+        assertEquals(1, meadow.world.herds().size());
+    }
+
+    @Test
+    void fencedHerdSettlesAfterAFailedTrip() {
+        Meadow meadow = scattered(new Spot(40, 0), 10, 5);
+        meadow.fence = 8;
+        int trips = 0;
+        for (int i = 0; i < 48; i++) {
+            meadow.run(1_000);
+            Activity activity = meadow.world.herds().getFirst().activity();
+            if (activity == Activity.TRAVEL || activity == Activity.DRINK) {
+                trips++;
+            }
+        }
+        assertTrue(trips < 24, "a fenced herd should mostly graze and rest, but travelled in " + trips + " of 48 checks");
+    }
+}

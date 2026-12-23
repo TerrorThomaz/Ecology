@@ -11,10 +11,20 @@ public final class EcologyClientGameTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext context) {
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
             world.getConnection().waitForChunksRender();
-            world.getServer().runCommand("execute as @a at @s run summon minecraft:sheep ^ ^ ^4");
+            world.getServer().runCommand("time set day");
+            // Two rows of six, so that a picture shows them forming one herd.
+            for (int i = 0; i < 12; i++) {
+                world.getServer().runCommand("execute as @a at @s run summon minecraft:sheep ~"
+                        + (i % 6 * 4 - 10) + " ~ ~" + (12 + i / 6 * 10));
+            }
+            world.getServer().runCommand("execute as @a at @s run tp @s ~ ~5 ~ 0 25");
+            world.getServer().runCommand("gamemode spectator @a");
+            context.waitTicks(20);
+            context.takeScreenshot("herd-start");
+            context.waitTicks(900);
             context.runOnClient(client -> client.player.connection.sendCommand("ecology"));
             context.waitTicks(20);
-            context.takeScreenshot("ecology-test-world");
+            context.takeScreenshot("herd-later");
         }
     }
 }

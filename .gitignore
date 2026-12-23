@@ -1,1 +1,16 @@
+# Gradle and Loom
+.gradle/
+build/
+run/
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+bin/
+.classpath
+.project
+.settings/
+
+# Rust experiment (rust-boids branch)
 /target

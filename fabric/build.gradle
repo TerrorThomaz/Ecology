@@ -19,6 +19,10 @@ loom {
     }
 }
 
+// Read when a benchmark run is configured: -Pbenchmark=soak, and -PbenchmarkDir to keep runs apart.
+def benchmarkMode = providers.gradleProperty('benchmark').getOrElse('scale')
+def benchmarkDir = providers.gradleProperty('benchmarkDir').getOrElse('benchmark')
+
 fabricApi {
     configureTests {
         createSourceSet = true
@@ -47,5 +51,34 @@ processResources {
     inputs.properties properties
     filesMatching('fabric.mod.json') {
         expand properties
+    }
+}
+
+loom.runs {
+    benchmark {
+        server()
+        name = 'Herd benchmark'
+        source sourceSets.gametest
+        runDirectory = layout.buildDirectory.dir("run/${benchmarkDir}")
+        property 'ecology.benchmark', benchmarkMode
+    }
+}
+
+tasks.named('runBenchmark') {
+    def folder = layout.buildDirectory.dir("run/${benchmarkDir}").get().asFile
+    // Flat land makes runs comparable. The three-day run needs real hills and water.
+    def world = benchmarkMode == 'soak' ? 'normal' : 'flat'
+    doFirst {
+        folder.mkdirs()
+        new File(folder, 'eula.txt').text = 'eula=true\n'
+        new File(folder, 'server.properties').text = """\
+            server-ip=127.0.0.1
+            server-port=25601
+            online-mode=false
+            level-seed=4
+            level-type=minecraft\\:${world}
+            """.stripIndent()
+        // Every run starts in a new world.
+        new File(folder, 'world').deleteDir()
     }
 }

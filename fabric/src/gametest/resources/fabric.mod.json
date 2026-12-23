@@ -5,7 +5,9 @@
   "name": "Ecology in-game tests",
   "environment": "*",
   "entrypoints": {
-    "fabric-gametest": ["io.github.terrorthomaz.ecology.test.EcologyGameTest"],
+    "main": ["io.github.terrorthomaz.ecology.test.HerdBenchmark"],
+    "fabric-gametest": ["io.github.terrorthomaz.ecology.test.EcologyGameTest",
+      "io.github.terrorthomaz.ecology.test.HerdGameTest"],
     "fabric-client-gametest": ["io.github.terrorthomaz.ecology.test.EcologyClientGameTest"]
   },
   "depends": {

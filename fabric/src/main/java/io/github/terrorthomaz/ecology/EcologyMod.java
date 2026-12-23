@@ -2,6 +2,7 @@ package io.github.terrorthomaz.ecology;
 
 import io.github.terrorthomaz.ecology.core.EcologySettings;
 import io.github.terrorthomaz.ecology.core.SettingsFiles;
+import io.github.terrorthomaz.ecology.herd.Herds;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.loader.api.FabricLoader;
@@ -14,14 +15,22 @@ public final class EcologyMod implements ModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
     private static EcologySettings settings = EcologySettings.defaults();
+    private static Herds herds;
 
     public static EcologySettings settings() {
         return settings;
     }
 
+    /** The herds of the running server. */
+    public static Herds herds() {
+        return herds;
+    }
+
     @Override
     public void onInitialize() {
         settings = SettingsFiles.load(FabricLoader.getInstance().getConfigDir().resolve(MOD_ID), LOGGER::warn);
+        herds = new Herds(settings);
+        herds.register();
         CommandRegistrationCallback.EVENT.register(
                 (dispatcher, registries, environment) -> dispatcher.register(EcologyCommand.create()));
         LOGGER.info("Ecology started with {} of its features on", settings.features().size());

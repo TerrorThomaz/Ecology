@@ -1,6 +1,5 @@
 package io.github.terrorthomaz.ecology.herd;
 
-import io.github.terrorthomaz.ecology.core.herd.Herd;
 import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
 import java.util.EnumSet;
 import net.minecraft.core.BlockPos;
@@ -33,9 +32,7 @@ final class LeaveWaterGoal extends Goal {
     }
 
     static boolean isNeeded(PathfinderMob mob, HerdAnimal animal) {
-        boolean drinking = animal.herd() != null && animal.herd().activity() == Herd.Activity.DRINK
-                && animal.needs().thirst() > 0.1F;
-        return mob.isInWater() && !drinking;
+        return mob.isInWater() && !animal.isDrinking();
     }
 
     @Override

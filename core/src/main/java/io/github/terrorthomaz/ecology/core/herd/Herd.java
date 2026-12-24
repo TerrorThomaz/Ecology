@@ -22,7 +22,6 @@ public final class Herd {
     double z;
     float hunger;
     float thirst;
-    float highestThirst;
     float tiredness;
 
     Activity activity = Activity.GRAZE;
@@ -45,8 +44,10 @@ public final class Herd {
     boolean shoreFound;
     /** Water that the herd could not reach lately, so the next search looks elsewhere. */
     final List<Spot> poorWater = new ArrayList<>();
-    /** Until then the herd makes no trip for a single thirsty animal. */
-    long noStragglerTripsUntil;
+    /** Members on a trip of their own. The others feel a soft pull to go with them. */
+    final List<HerdAnimal> leaders = new ArrayList<>();
+    /** Planning a trip is slow, so members set out one after the other. */
+    long noOwnTripsUntil;
 
     Herd(int id, Species species) {
         this.id = id;

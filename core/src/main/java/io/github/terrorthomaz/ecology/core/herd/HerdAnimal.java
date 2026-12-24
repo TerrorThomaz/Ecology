@@ -1,6 +1,8 @@
 package io.github.terrorthomaz.ecology.core.herd;
 
 import io.github.terrorthomaz.ecology.core.Species;
+import java.util.ArrayList;
+import java.util.List;
 
 /** The core's view of one animal. The adapter reports where it is and carries out its orders. */
 public final class HerdAnimal {
@@ -18,6 +20,11 @@ public final class HerdAnimal {
 
     Needs needs;
     Herd herd;
+    /** Set while the animal goes its own way. */
+    OwnTrip ownTrip;
+    long noOwnTripsUntil;
+    /** Water that this animal could not reach lately. */
+    final List<Spot> poorWater = new ArrayList<>();
     long decidedAt;
     long dueAt;
     boolean removed;
@@ -88,6 +95,18 @@ public final class HerdAnimal {
     /** The herd this animal belongs to, or null until the first grouping. */
     public Herd herd() {
         return herd;
+    }
+
+    /** Whether the animal has left the herd's plan because it is too hungry or thirsty to wait. */
+    public boolean leadsTheWay() {
+        return ownTrip != null;
+    }
+
+    /** Whether it is on its way to a drink or having one, with its herd or alone. */
+    public boolean isDrinking() {
+        boolean onTrip = ownTrip != null ? ownTrip.reason() == OwnTrip.Reason.WATER
+                : herd != null && herd.activity == Herd.Activity.DRINK;
+        return onTrip && needs.thirst() > 0.1F;
     }
 
     void give(Order newOrder) {

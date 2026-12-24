@@ -10,6 +10,8 @@ import java.util.random.RandomGenerator;
 final class Steering {
     /** From here on, a thirsty animal walks to the water by itself. */
     private static final double NEAR_WATER = 16;
+    private static final double PULL_DISTANCE = 32;
+    private static final double SHORTEST_WALK = 3.5;
 
     private Steering() {
     }
@@ -23,6 +25,12 @@ final class Steering {
         Push push = new Push();
         push.keepSpace(animal, neighbours);
 
+        if (animal.ownTrip != null) {
+            if (animal.ownTrip.reason() == OwnTrip.Reason.FOOD && land.canEat(animal)) {
+                return Order.EAT;
+            }
+            return followRoute(animal, animal.ownTrip.route(), 1.0, push, random);
+        }
         if (herd.activity == Herd.Activity.DRINK && animal.needs.thirst() < 0.1F) {
             // Done drinking: step back and make room at the water.
             push.towards(animal.x - herd.destination.x(), animal.z - herd.destination.z(), 0.3);
@@ -35,10 +43,19 @@ final class Steering {
             return Order.EAT;
         }
 
+        if (settled) {
+            HerdAnimal leader = leaderToFollow(animal, herd, random);
+            if (leader != null) {
+                push.towards(leader.x - animal.x, leader.z - animal.z, 1);
+                return push.walk(animal, 6, 1.0);
+            }
+        }
+
         switch (herd.activity) {
             case TRAVEL, DRINK -> {
                 if (herd.route != null) {
-                    return followRoute(animal, herd, push, random);
+                    boolean behind = fromCentre > 2 * comfort;
+                    return followRoute(animal, herd.route, behind ? 1.2 : 1.0, push, random);
                 }
                 double left = herd.destination.distanceTo(animal.x, animal.z);
                 if (herd.activity == Herd.Activity.DRINK && left < NEAR_WATER) {
@@ -82,9 +99,36 @@ final class Steering {
         throw new IllegalStateException("No steering for " + herd.activity);
     }
 
+    /**
+     * A member that sets out by itself pulls softly on the others. Those that lack the same thing are more
+     * likely to come along, so a single animal can get a thirsty herd moving but leaves a content one in peace.
+     */
+    private static HerdAnimal leaderToFollow(HerdAnimal animal, Herd herd, RandomGenerator random) {
+        for (HerdAnimal leader : herd.leaders) {
+            double distance = Math.hypot(leader.x - animal.x, leader.z - animal.z);
+            if (leader == animal || leader.ownTrip == null || distance < 4 || distance > PULL_DISTANCE) {
+                continue;
+            }
+            float need = leader.ownTrip.reason().urgency(animal.needs);
+            // Resting animals only get up for something they want themselves.
+            boolean staysDown = herd.activity == Herd.Activity.REST && need < 0.4F;
+            if (!staysDown && random.nextDouble() < Math.max(0.1, need) * (1 - distance / PULL_DISTANCE)) {
+                return leader;
+            }
+        }
+        return null;
+    }
+
+    static double distanceToRoute(HerdAnimal animal, List<Spot> route) {
+        double distance = Double.MAX_VALUE;
+        for (Spot spot : route) {
+            distance = Math.min(distance, spot.distanceTo(animal.x, animal.z));
+        }
+        return distance;
+    }
+
     /** Walks to a point a little farther along the route, seen from wherever this animal joined it. */
-    private static Order followRoute(HerdAnimal animal, Herd herd, Push space, RandomGenerator random) {
-        List<Spot> route = herd.route;
+    private static Order followRoute(HerdAnimal animal, List<Spot> route, double speed, Push space, RandomGenerator random) {
         int closest = 0;
         double distance = Double.MAX_VALUE;
         for (int i = 0; i < route.size(); i++) {
@@ -97,10 +141,14 @@ final class Steering {
         }
         // Animals far from the route first walk to it.
         int ahead = distance > 8 ? 0 : 4 + random.nextInt(6);
-        Spot next = route.get(Math.min(closest + ahead, route.size() - 1));
-        boolean behind = Math.hypot(herd.x - animal.x, herd.z - animal.z) > 2 * herd.comfortRadius();
+        int target = Math.min(closest + ahead, route.size() - 1);
+        // Where the route winds, a point farther along it can still be so close that the animal would not move.
+        while (target < route.size() - 1 && route.get(target).distanceTo(animal.x, animal.z) < SHORTEST_WALK) {
+            target++;
+        }
+        Spot next = route.get(target);
         // Beside each other instead of in one spot.
-        return Order.walkExactly(next.x() + 4 * space.x, next.y(), next.z() + 4 * space.z, behind ? 1.2 : 1.0);
+        return Order.walkExactly(next.x() + 4 * space.x, next.y(), next.z() + 4 * space.z, speed);
     }
 
     /** Adds up the directions an animal is pulled in. */

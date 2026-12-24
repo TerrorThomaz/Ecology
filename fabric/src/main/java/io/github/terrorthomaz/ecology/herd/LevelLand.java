@@ -160,6 +160,8 @@ final class LevelLand implements Land {
                     || level.getBlockState(feet.below()).is(Blocks.GRASS_BLOCK);
             // Pigs dig up roots wherever the ground is soft.
             case PIG -> level.getBlockState(feet.below()).is(BlockTags.SUBSTRATE_OVERWORLD);
+            // Wolves eat what they hunt.
+            case WOLF -> false;
         };
     }
 

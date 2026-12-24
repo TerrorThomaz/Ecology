@@ -4,12 +4,18 @@ package io.github.terrorthomaz.ecology.core;
 public enum Species {
     SHEEP("sheep"),
     COW("cow"),
-    PIG("pig");
+    PIG("pig"),
+    WOLF("wolf");
 
     private final String key;
 
     Species(String key) {
         this.key = key;
+    }
+
+    /** Whether it lives by hunting the others. */
+    public boolean isPredator() {
+        return this == WOLF;
     }
 
     /** The name used for the settings file. */

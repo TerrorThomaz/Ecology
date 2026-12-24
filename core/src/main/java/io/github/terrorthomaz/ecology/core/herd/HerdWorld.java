@@ -79,6 +79,79 @@ public final class HerdWorld {
             regroupAt = now + REGROUP_TICKS;
         }
         measureHerds();
+        noticeHunters(now);
+        passOnAlarms(now);
+    }
+
+    /** Reports that something hurt or startled an animal. The attacker is null when the ecology does not know it. */
+    public void frighten(HerdAnimal animal, double x, double z, HerdAnimal attacker, long now) {
+        if (!animal.species.isPredator()) {
+            alarm(animal, x, z, attacker, 1, now);
+        } else if (attacker != null && animal.herd != null) {
+            animal.herd.wounds++;
+        }
+    }
+
+    /** Reports that a predator killed something, which feeds the members of its pack that are there. */
+    public void killed(HerdAnimal hunter, float meat) {
+        Herd pack = hunter.herd;
+        if (pack == null || !hunter.species.isPredator()) {
+            return;
+        }
+        List<HerdAnimal> eaters = animals.stream()
+                .filter(animal -> animal.herd == pack && Math.hypot(animal.x - hunter.x, animal.z - hunter.z) < 32).toList();
+        eaters.forEach(animal -> animal.needs = animal.needs.afterMeat(meat / eaters.size()));
+    }
+
+    public void killed(HerdAnimal hunter, HerdAnimal prey) {
+        killed(hunter, Hunting.meat(prey.species));
+    }
+
+    private void alarm(HerdAnimal animal, double x, double z, HerdAnimal attacker, float strength, long now) {
+        boolean calm = !animal.isAfraid(now);
+        animal.threat = attacker;
+        animal.threatX = x;
+        animal.threatZ = z;
+        animal.afraidUntil = now + Fear.LASTS;
+        if (calm) {
+            animal.alarm = strength;
+            // Danger does not wait for the animal's turn.
+            if (animal.queue != null && animal.queue.remove(animal)) {
+                animal.dueAt = now;
+                enqueue(animal);
+            }
+        }
+    }
+
+    private void noticeHunters(long now) {
+        for (HerdAnimal hunter : animals) {
+            if (hunter.prey() == null) {
+                continue;
+            }
+            grid.forEachPreyNear(hunter, Fear.NOTICE, animal -> alarm(animal, hunter.x, hunter.z, hunter, 1, now));
+        }
+    }
+
+    /** The alarm runs through a herd from neighbour to neighbour, a little weaker each time. */
+    private void passOnAlarms(long now) {
+        List<HerdAnimal> loud = new ArrayList<>();
+        for (HerdAnimal animal : animals) {
+            if (animal.alarm > 0) {
+                loud.add(animal);
+            }
+        }
+        for (HerdAnimal animal : loud) {
+            float left = animal.alarm * Fear.FADES;
+            animal.alarm = 0;
+            if (left < Fear.FAINT) {
+                continue;
+            }
+            for (HerdAnimal neighbour : grid.neighbours(animal)) {
+                if (!neighbour.isAfraid(now)) {
+                    alarm(neighbour, animal.threatX, animal.threatZ, animal.threat, left, now);
+                }
+            }
+        }
     }
 
     Collection<PriorityQueue<HerdAnimal>> areas() {
@@ -93,7 +166,8 @@ public final class HerdWorld {
     private void enqueue(HerdAnimal animal) {
         AreaKey key = new AreaKey(Math.floorDiv((int) Math.floor(animal.x), AREA),
                 Math.floorDiv((int) Math.floor(animal.z), AREA));
-        areas.computeIfAbsent(key, area -> new PriorityQueue<>(Comparator.comparingLong(a -> a.dueAt))).add(animal);
+        animal.queue = areas.computeIfAbsent(key, area -> new PriorityQueue<>(Comparator.comparingLong(a -> a.dueAt)));
+        animal.queue.add(animal);
     }
 
     /** Gives one animal its turn. */
@@ -101,7 +175,8 @@ public final class HerdWorld {
         Herd herd = animal.herd;
         if (herd != null) {
             if (needsEnabled) {
-                animal.needs = animal.needs.after(now - animal.decidedAt, herd.activity == Activity.REST);
+                animal.needs = animal.needs.after(now - animal.decidedAt, herd.activity == Activity.REST,
+                        Habits.of(animal.species).hungryAfter());
             }
             if (now >= herd.planAgainAt) {
                 planner.plan(herd, herds, animals, now);
@@ -111,7 +186,8 @@ public final class HerdWorld {
             if (wantsDrink && land.canDrink(animal)) {
                 drink(animal, herd, now);
             }
-            Order order = Steering.choose(animal, herd, grid.neighbours(animal), land, random);
+            Order order = animal.isAfraid(now) ? Fear.react(animal, herd, grid.neighbours(animal), random)
+                    : Steering.choose(animal, herd, grid.neighbours(animal), land, random);
             // Without needs nothing makes a sheep stop eating, so it eats only now and then.
             if (order == Order.EAT && !needsEnabled && random.nextInt(30) != 0) {
                 order = Order.STAY;
@@ -119,7 +195,7 @@ public final class HerdWorld {
             animal.give(order);
         }
         animal.decidedAt = now;
-        animal.dueAt = now + ticksUntilNextTurn(animal);
+        animal.dueAt = now + (animal.isAfraid(now) ? 10 + random.nextInt(10) : ticksUntilNextTurn(animal));
         enqueue(animal);
     }
 
@@ -204,6 +280,9 @@ public final class HerdWorld {
         for (Herd herd : herds) {
             herd.size = 0;
             herd.leaders.clear();
+            herd.young = 0;
+            herd.youngX = herd.youngZ = 0;
+            herd.huntable = false;
             herd.x = herd.y = herd.z = 0;
             herd.hunger = herd.thirst = herd.tiredness = 0;
         }
@@ -215,6 +294,12 @@ public final class HerdWorld {
             herd.size++;
             if (animal.ownTrip != null) {
                 herd.leaders.add(animal);
+            }
+            herd.huntable |= animal.mayBeHunted;
+            if (animal.young) {
+                herd.young++;
+                herd.youngX += animal.x;
+                herd.youngZ += animal.z;
             }
             herd.x += animal.x;
             herd.y += animal.y;
@@ -231,6 +316,10 @@ public final class HerdWorld {
                 herd.hunger /= herd.size;
                 herd.thirst /= herd.size;
                 herd.tiredness /= herd.size;
+            }
+            if (herd.young > 0) {
+                herd.youngX /= herd.young;
+                herd.youngZ /= herd.young;
             }
         }
     }

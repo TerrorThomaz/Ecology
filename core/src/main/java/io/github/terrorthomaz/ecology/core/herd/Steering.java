@@ -95,6 +95,15 @@ final class Steering {
                 push.towards(centreX, centreZ, 0.3 * fromCentre / comfort);
                 return push.walk(animal, 2 + random.nextInt(3), 0.9);
             }
+            case HUNT -> {
+                // Close by, the game's own attack takes over.
+                HerdAnimal prey = herd.prey;
+                if (prey == null || Math.hypot(prey.x - animal.x, prey.z - animal.z) < Hunting.ATTACK_FROM) {
+                    return Order.STAY;
+                }
+                push.towards(prey.x - animal.x, prey.z - animal.z, 1);
+                return push.walk(animal, 10, 1.2);
+            }
         }
         throw new IllegalStateException("No steering for " + herd.activity);
     }
@@ -152,7 +161,7 @@ final class Steering {
     }
 
     /** Adds up the directions an animal is pulled in. */
-    private static final class Push {
+    static final class Push {
         private double x;
         private double z;
 

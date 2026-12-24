@@ -8,6 +8,7 @@ base {
 }
 
 loom {
+    accessWidenerPath = file("src/main/resources/ecology.accesswidener")
     splitEnvironmentSourceSets()
 
     mods {

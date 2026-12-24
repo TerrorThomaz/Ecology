@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** Sorts animals into 8 by 8 block cells, so looking around never means looking at everyone. */
 final class Grid {
@@ -33,6 +34,22 @@ final class Grid {
 
     Map<Cell, List<HerdAnimal>> cells() {
         return cells;
+    }
+
+    void forEachPreyNear(HerdAnimal hunter, double distance, Consumer<HerdAnimal> action) {
+        int reach = (int) Math.ceil(distance / CELL);
+        Cell centre = Cell.of(hunter);
+        for (Species species : Species.values()) {
+            for (int dx = -reach; dx <= reach && !species.isPredator(); dx++) {
+                for (int dz = -reach; dz <= reach; dz++) {
+                    for (HerdAnimal animal : cells.getOrDefault(new Cell(species, centre.x + dx, centre.z + dz), List.of())) {
+                        if (!animal.removed && Math.hypot(animal.x - hunter.x, animal.z - hunter.z) < distance) {
+                            action.accept(animal);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /** The nearest few animals of the same species, from a bounded number of candidates. */

@@ -25,15 +25,18 @@ final class HerdGoal extends Goal {
     private final Herds herds;
     /** For grazers this is Minecraft's own eating, with its rules about changing the ground. */
     private final Goal eating;
+    private final Goal fighting;
+    /** The one that is busy with the current order, or null for a walk. */
+    private Goal action;
 
     private int seenOrder;
-    private boolean ate;
 
     HerdGoal(PathfinderMob mob, HerdAnimal animal, Herds herds) {
         this.mob = mob;
         this.animal = animal;
         this.herds = herds;
         this.eating = animal.species() == Species.PIG ? new RootGoal(mob) : new EatBlockGoal(mob);
+        this.fighting = new FightGoal(mob, animal);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
     }
 
@@ -50,11 +53,14 @@ final class HerdGoal extends Goal {
     @Override
     public void start() {
         seenOrder = animal.orderNumber();
-        ate = false;
         Order order = animal.order();
-        if (order.kind() == Order.Kind.EAT) {
-            eating.start();
-            ate = true;
+        action = switch (order.kind()) {
+            case EAT -> eating;
+            case FIGHT -> fighting;
+            default -> null;
+        };
+        if (action != null) {
+            action.start();
             return;
         }
         long started = System.nanoTime();
@@ -114,15 +120,17 @@ final class HerdGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        if (ate) {
-            return eating.canContinueToUse();
+        if (action != null) {
+            return action.canContinueToUse();
         }
         return animal.orderNumber() == seenOrder && !LeaveWaterGoal.isNeeded(mob, animal) && !mob.getNavigation().isDone();
     }
 
     @Override
     public void tick() {
-        if (ate) {
+        if (action == fighting) {
+            action.tick();
+        } else if (action == eating) {
             // Only sheep have an eating animation. The others at least lower their heads.
             Vec3 look = mob.getLookAngle();
             mob.getLookControl().setLookAt(mob.getX() + look.x, mob.getY(), mob.getZ() + look.z);
@@ -132,7 +140,9 @@ final class HerdGoal extends Goal {
 
     @Override
     public void stop() {
-        if (ate) {
+        if (action == fighting) {
+            action.stop();
+        } else if (action == eating) {
             // Only a meal that was not interrupted counts.
             if (!eating.canContinueToUse()) {
                 animal.finishedMeal();

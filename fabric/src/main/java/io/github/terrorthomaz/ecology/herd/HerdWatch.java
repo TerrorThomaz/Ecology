@@ -72,7 +72,7 @@ public final class HerdWatch {
             }
         }
         if (best == null) {
-            return "Look at a sheep, cow or pig";
+            return "Look at a sheep, cow, pig or wild wolf";
         }
         Needs needs = best.needs();
         Herd herd = best.herd();
@@ -82,8 +82,11 @@ public final class HerdWatch {
                     case REST -> "resting";
                     case TRAVEL -> "moving on";
                     case DRINK -> "going to drink";
+                    case HUNT -> "hunting";
                 };
-        if (best.leadsTheWay()) {
+        if (best.isAfraid(player.level().getServer().getTickCount())) {
+            group += ", afraid";
+        } else if (best.leadsTheWay()) {
             group += ", goes its own way";
         }
         return String.format(Locale.ROOT, "%s: %s | hungry %.0f%%, thirsty %.0f%%, tired %.0f%%", best.species().key(),

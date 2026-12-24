@@ -5,6 +5,7 @@ import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.Herd;
 import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
 import io.github.terrorthomaz.ecology.core.herd.HerdWorld;
+import io.github.terrorthomaz.ecology.core.herd.Needs;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -48,7 +49,8 @@ public final class HerdBenchmark implements ModInitializer {
             new Scenario("crowding", 1, false, 800),
             new Scenario("together", 4, false, 200),
             new Scenario("spread out", 4, true, 200),
-            new Scenario("worst case", 4, true, 800));
+            new Scenario("worst case", 4, true, 800),
+            new Scenario("with wolves", 4, true, 800));
 
     private final List<Entity> animals = new ArrayList<>();
     private final List<ServerPlayer> players = new ArrayList<>();
@@ -68,8 +70,9 @@ public final class HerdBenchmark implements ModInitializer {
         if (mode == null) {
             return;
         }
-        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> say("%d,%s died: %s at %s".formatted(
-                ticks, entity.getType().toShortString(), source.getMsgId(), entity.blockPosition().toShortString())));
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> say("%d,%s died: %s%s at %s".formatted(
+                ticks, entity.getType().toShortString(), source.getMsgId(),
+                source.getEntity() == null ? "" : " by " + source.getEntity().getType().toShortString(), entity.blockPosition().toShortString())));
         ServerTickEvents.START_SERVER_TICK.register(server -> tickStarted = System.nanoTime());
         ServerTickEvents.END_SERVER_TICK.register(mode.equals("soak") ? this::soak : this::scale);
     }
@@ -157,6 +160,11 @@ public final class HerdBenchmark implements ModInitializer {
         int groups = now.apart ? now.players : 1;
         for (ServerPlayer player : players.subList(0, groups)) {
             spawn(server.overworld(), EntityTypes.SHEEP, random, now.animals / groups, player.getBlockX(), player.getBlockZ());
+            if (now.name.equals("with wolves")) {
+                int first = animals.size();
+                spawn(server.overworld(), EntityTypes.WOLF, random, 6, player.getBlockX(), player.getBlockZ());
+                animals.subList(first, animals.size()).forEach(wolf -> EcologyMod.herds().setNeeds(wolf, new Needs(0.9F, 0, 0)));
+            }
         }
         server.tickRateManager().requestGameToSprint(SETTLE_TICKS + MEASURE_TICKS + 1);
     }
@@ -256,6 +264,7 @@ public final class HerdBenchmark implements ModInitializer {
             spawn(level, EntityTypes.SHEEP, random, 20, x, z);
             spawn(level, EntityTypes.COW, random, 10, x, z);
             spawn(level, EntityTypes.PIG, random, 6, x, z);
+            spawn(level, EntityTypes.WOLF, random, 4, x + 50, z);
             server.tickRateManager().requestGameToSprint(DAYS * DAY + 1);
             say("tick,species,alive,herds,largest herd,activity,x,z,nearest water,hunger,thirst,highest thirst,tiredness");
             return;
@@ -275,6 +284,10 @@ public final class HerdBenchmark implements ModInitializer {
     private void follow(ServerLevel level, HerdWorld world, Species species) {
         List<HerdAnimal> all = world.animals().stream().filter(animal -> animal.species() == species).toList();
         List<Herd> herds = world.herds().stream().filter(herd -> herd.species() == species).toList();
+        if (herds.isEmpty()) {
+            say(ticks + "," + species.key() + ",0");
+            return;
+        }
         Herd herd = herds.stream().max(Comparator.comparingInt(Herd::size)).orElseThrow();
         say(String.format(Locale.ROOT, "%d,%s,%d,%d,%d,%s,%.0f,%.0f,%d,%.2f,%.2f,%.2f,%.2f", ticks, species.key(),
                 all.size(), herds.size(), herd.size(), herd.activity(), herd.x(), herd.z(), waterDistance(level, herd),

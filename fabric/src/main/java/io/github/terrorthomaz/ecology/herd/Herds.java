@@ -123,7 +123,8 @@ public final class Herds {
                 .filter(goal -> goal.getGoal() instanceof RandomStrollGoal)
                 .mapToInt(WrappedGoal::getPriority).min().orElse(DEFAULT_PRIORITY);
         mob.getGoalSelector().removeAllGoals(goal ->
-                goal instanceof RandomStrollGoal || goal instanceof HerdGoal || goal instanceof EatBlockGoal);
+                goal instanceof RandomStrollGoal || goal instanceof HerdGoal || goal instanceof LeaveWaterGoal || goal instanceof EatBlockGoal);
+        mob.getGoalSelector().addGoal(priority, new LeaveWaterGoal(mob, animal, this));
         mob.getGoalSelector().addGoal(priority, new HerdGoal(mob, animal, this));
     }
 
@@ -153,6 +154,7 @@ public final class Herds {
                 closest = Math.min(closest, player.distanceToSqr(mob));
             }
             animal.moveTo(mob.getX(), mob.getY(), mob.getZ(), Math.sqrt(closest));
+            animal.setSwimming(mob.isInWater());
             // Kept on the animal itself, so Minecraft saves it with the world.
             if (settings.isEnabled(Feature.NEEDS)) {
                 mob.setAttached(NEEDS, animal.needs());

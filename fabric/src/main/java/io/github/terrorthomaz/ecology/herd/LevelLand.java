@@ -4,14 +4,19 @@ import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
 import io.github.terrorthomaz.ecology.core.herd.Land;
 import io.github.terrorthomaz.ecology.core.herd.Spot;
+import java.util.List;
 import java.util.Optional;
 import java.util.random.RandomGenerator;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** Answers the herds' questions by looking at a bounded number of blocks in loaded chunks. */
 final class LevelLand implements Land {
@@ -24,6 +29,7 @@ final class LevelLand implements Land {
     private static final int PASTURE_RADIUS = 6;
 
     private final ServerLevel level;
+    private final BlockPos.MutableBlockPos column = new BlockPos.MutableBlockPos();
 
     LevelLand(ServerLevel level) {
         this.level = level;
@@ -35,7 +41,7 @@ final class LevelLand implements Land {
     }
 
     @Override
-    public Optional<Spot> findWater(double x, double y, double z, Spot avoid, RandomGenerator random) {
+    public Optional<Spot> findWater(double x, double y, double z, List<Spot> avoid, RandomGenerator random) {
         // Close by, look at every block around the herd's own height. That finds a small pond,
         // and also water under the same roof, which a view from above would miss.
         BlockPos centre = BlockPos.containing(x, y, z);
@@ -53,6 +59,7 @@ final class LevelLand implements Land {
             return Optional.of(new Spot(closest.getX() + 0.5, closest.getY(), closest.getZ() + 0.5));
         }
         // Then spiral outwards, looking more closely nearby. The first hit is close to the nearest water.
+        // It may be far below: the herd plans a route before it leaves, and that finds out whether it can get there.
         double turn = random.nextDouble(2 * Math.PI);
         for (int i = 1; i <= WATER_SAMPLES; i++) {
             double distance = POND_DISTANCE + (double) (WATER_DISTANCE - POND_DISTANCE) * i / WATER_SAMPLES;
@@ -60,7 +67,7 @@ final class LevelLand implements Land {
             Spot spot = new Spot(x + distance * Math.cos(angle), z + distance * Math.sin(angle));
             BlockPos surface = surface(spot.x(), spot.z());
             if (surface != null && isWater(surface) && !isNear(avoid, spot.x(), spot.z())
-                    && isGentle(surface.getY() - y, distance)) {
+                    && Math.abs(surface.getY() - y) < 4 + distance) {
                 return Optional.of(new Spot(spot.x(), surface.getY(), spot.z()));
             }
         }
@@ -133,14 +140,11 @@ final class LevelLand implements Land {
                 > pos.getY() + 1;
     }
 
-    private static boolean isNear(Spot avoid, double x, double z) {
-        return avoid != null && avoid.distanceTo(x, z) < AVOID_DISTANCE;
+    private static boolean isNear(List<Spot> avoid, double x, double z) {
+        return avoid.stream().anyMatch(place -> place.distanceTo(x, z) < AVOID_DISTANCE);
     }
 
-    /**
-     * Whether a herd can be expected to walk there. Water at the bottom of a pit would make it
-     * crowd around the edge, where animals push each other in.
-     */
+    /** Whether a pasture is worth the climb. */
     private static boolean isGentle(double rise, double distance) {
         return Math.abs(rise) < 4 + distance / 3;
     }
@@ -167,5 +171,33 @@ final class LevelLand implements Land {
         }
         BlockPos above = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
         return level.getFluidState(above.below()).isEmpty() ? above : above.below();
+    }
+
+    @Override
+    public double height(int x, int z) {
+        column.set(x, 0, z);
+        if (!level.isLoaded(column)) {
+            return Double.NaN;
+        }
+        column.setY(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1);
+        BlockState ground = level.getBlockState(column);
+        FluidState fluid = ground.getFluidState();
+        if (!fluid.isEmpty()) {
+            // Swimming animals can climb a bank at the water's height, but not one that is a block higher.
+            return fluid.getType() == Fluids.WATER ? column.getY() + 0.5 : Double.NaN;
+        }
+        if (ground.is(Blocks.MAGMA_BLOCK) || ground.is(Blocks.CACTUS) || ground.is(BlockTags.CAMPFIRES)) {
+            return Double.NaN;
+        }
+        // Fences and walls are one and a half blocks high here, which makes them too high to step on.
+        VoxelShape shape = ground.getCollisionShape(level, column);
+        return column.getY() + (shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y));
+    }
+
+    @Override
+    public boolean isWater(int x, int z) {
+        column.set(x, 0, z);
+        return level.isLoaded(column)
+                && isWater(column.setY(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1));
     }
 }

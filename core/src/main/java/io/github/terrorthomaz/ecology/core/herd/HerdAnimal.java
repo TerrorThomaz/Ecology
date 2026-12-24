@@ -14,6 +14,7 @@ public final class HerdAnimal {
     double headingX;
     double headingZ;
     double playerDistance;
+    boolean swimming;
 
     Needs needs;
     Herd herd;
@@ -44,6 +45,11 @@ public final class HerdAnimal {
         y = newY;
         z = newZ;
         playerDistance = newPlayerDistance;
+    }
+
+    /** Reports whether the animal is in the water instead of on land. */
+    public void setSwimming(boolean swimming) {
+        this.swimming = swimming;
     }
 
     public Species species() {

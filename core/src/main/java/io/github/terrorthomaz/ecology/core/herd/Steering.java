@@ -37,6 +37,9 @@ final class Steering {
 
         switch (herd.activity) {
             case TRAVEL, DRINK -> {
+                if (herd.route != null) {
+                    return followRoute(animal, herd, push, random);
+                }
                 double left = herd.destination.distanceTo(animal.x, animal.z);
                 if (herd.activity == Herd.Activity.DRINK && left < NEAR_WATER) {
                     if (!Double.isNaN(herd.destination.y())) {
@@ -77,6 +80,27 @@ final class Steering {
             }
         }
         throw new IllegalStateException("No steering for " + herd.activity);
+    }
+
+    /** Walks to a point a little farther along the route, seen from wherever this animal joined it. */
+    private static Order followRoute(HerdAnimal animal, Herd herd, Push space, RandomGenerator random) {
+        List<Spot> route = herd.route;
+        int closest = 0;
+        double distance = Double.MAX_VALUE;
+        for (int i = 0; i < route.size(); i++) {
+            double here = route.get(i).distanceTo(animal.x, animal.z);
+            // Later points win a tie, so nobody walks back where the route bends.
+            if (here <= distance + 0.5) {
+                closest = i;
+                distance = Math.min(distance, here);
+            }
+        }
+        // Animals far from the route first walk to it.
+        int ahead = distance > 8 ? 0 : 4 + random.nextInt(6);
+        Spot next = route.get(Math.min(closest + ahead, route.size() - 1));
+        boolean behind = Math.hypot(herd.x - animal.x, herd.z - animal.z) > 2 * herd.comfortRadius();
+        // Beside each other instead of in one spot.
+        return Order.walkExactly(next.x() + 4 * space.x, next.y(), next.z() + 4 * space.z, behind ? 1.2 : 1.0);
     }
 
     /** Adds up the directions an animal is pulled in. */

@@ -129,4 +129,25 @@ class HerdBehaviorTest {
         }
         assertTrue(trips < 24, "a fenced herd should mostly graze and rest, but travelled in " + trips + " of 48 checks");
     }
+
+    @Test
+    void oneSheepThatCannotDrinkDoesNotStarveTheHerd() {
+        HerdAnimal[] stuck = new HerdAnimal[1];
+        Meadow meadow = new Meadow(new Spot(30, 0)) {
+            @Override
+            public boolean canDrink(HerdAnimal animal) {
+                return animal != stuck[0] && super.canDrink(animal);
+            }
+        };
+        for (int i = 0; i < 12; i++) {
+            meadow.addSheep(i % 4 * 3, i / 4 * 3);
+        }
+        stuck[0] = meadow.sheep.getFirst();
+        for (int i = 0; i < 48; i++) {
+            meadow.run(1_000);
+            for (HerdAnimal sheep : meadow.sheep) {
+                assertTrue(sheep.needs().hunger() < 0.9F, "hunger " + sheep.needs() + " after " + i);
+            }
+        }
+    }
 }

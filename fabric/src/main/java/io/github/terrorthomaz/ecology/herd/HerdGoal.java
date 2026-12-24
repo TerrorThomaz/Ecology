@@ -10,6 +10,7 @@ import net.minecraft.world.entity.ai.goal.EatBlockGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.LandRandomPos;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -40,6 +41,7 @@ final class HerdGoal extends Goal {
     public boolean canUse() {
         return animal.orderNumber() != seenOrder
                 && animal.order().kind() != Order.Kind.STAY
+                && !LeaveWaterGoal.isNeeded(mob, animal)
                 && !mob.isLeashed()
                 && !mob.isVehicle()
                 && !mob.isPassenger();
@@ -58,8 +60,7 @@ final class HerdGoal extends Goal {
         long started = System.nanoTime();
         if (order.isExact()) {
             // Two blocks away is close enough, because the spot itself may be taken.
-            mob.getNavigation().moveTo(mob.getNavigation().createPath(
-                    BlockPos.containing(order.x(), order.y(), order.z()), 2), order.speed());
+            walk(mob.getNavigation().createPath(BlockPos.containing(order.x(), order.y(), order.z()), 2), order.speed());
             herds.charge(System.nanoTime() - started);
             return;
         }
@@ -67,16 +68,42 @@ final class HerdGoal extends Goal {
         int reach = Math.max(3, (int) Math.ceil(wish.distanceTo(mob.position())));
         Vec3 ground = LandRandomPos.getPosTowards(mob, reach, 4, wish);
         if (ground != null && isSafe(ground)) {
-            mob.getNavigation().moveTo(ground.x, ground.y, ground.z, order.speed());
+            walk(mob.getNavigation().createPath(ground.x, ground.y, ground.z, 1), order.speed());
         }
         herds.charge(System.nanoTime() - started);
+    }
+
+    private void walk(Path path, double speed) {
+        // An animal that is about to starve or die of thirst takes the jump, because it may be trapped already.
+        boolean desperate = animal.needs().hunger() > 0.95F || animal.needs().thirst() > 0.95F;
+        if (path != null && (desperate || canWalkBack(path))) {
+            mob.getNavigation().moveTo(path, speed);
+        }
+    }
+
+    /**
+     * Minecraft lets animals drop three blocks but climb only one. A herd that follows such a route
+     * ends up trapped in a steep pond or on a ledge.
+     */
+    private boolean canWalkBack(Path path) {
+        int height = mob.blockPosition().getY();
+        for (int i = path.getNextNodeIndex(); i < path.getNodeCount(); i++) {
+            int next = path.getNodePos(i).getY();
+            if (height - next > 1) {
+                return false;
+            }
+            height = next;
+        }
+        return true;
     }
 
     /** A whole herd that walks along a cliff or into a cave ends up pushing its members off a ledge. */
     private boolean isSafe(Vec3 ground) {
         double drop = mob.getY() - ground.y;
         boolean entersCave = drop >= 1 && isOutside(mob.position()) && !isOutside(ground);
-        return drop < STEEPEST_DROP && !entersCave;
+        BlockPos feet = BlockPos.containing(ground);
+        return drop < STEEPEST_DROP && !entersCave && !Danger.isBeside(mob.level(), feet)
+                && !Danger.isStream(mob.level(), feet);
     }
 
     private boolean isOutside(Vec3 pos) {
@@ -90,7 +117,7 @@ final class HerdGoal extends Goal {
         if (ate) {
             return eating.canContinueToUse();
         }
-        return animal.orderNumber() == seenOrder && !mob.getNavigation().isDone();
+        return animal.orderNumber() == seenOrder && !LeaveWaterGoal.isNeeded(mob, animal) && !mob.getNavigation().isDone();
     }
 
     @Override

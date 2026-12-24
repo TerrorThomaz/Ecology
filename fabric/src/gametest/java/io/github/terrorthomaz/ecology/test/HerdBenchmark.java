@@ -22,6 +22,7 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -170,13 +171,42 @@ public final class HerdBenchmark implements ModInitializer {
                 herdZ = z + random.nextDouble(-40, 40);
             }
             Mob animal = type.create(level, EntitySpawnReason.COMMAND);
-            double sx = herdX + random.nextDouble(-5, 5);
-            double sz = herdZ + random.nextDouble(-5, 5);
-            animal.setPos(sx, ground(level, sx, sz), sz);
+            // Not in a tree or on a rock, where an animal would be stuck from the start.
+            for (int attempt = 0; attempt < 50; attempt++) {
+                double sx = herdX + random.nextDouble(-5, 5);
+                double sz = herdZ + random.nextDouble(-5, 5);
+                animal.setPos(sx, ground(level, sx, sz), sz);
+                if (isGrass(level, sx, sz) && level.noCollision(animal)) {
+                    break;
+                }
+            }
             animal.setPersistenceRequired();
             level.addFreshEntity(animal);
             animals.add(animal);
         }
+    }
+
+    private static boolean isGrass(ServerLevel level, double x, double z) {
+        return level.getBlockState(BlockPos.containing(x, ground(level, x, z) - 1, z)).is(Blocks.GRASS_BLOCK);
+    }
+
+    /** The first place around the start where sheep, cows and pigs would also appear by themselves. */
+    private static BlockPos findMeadow(ServerLevel level, BlockPos start) {
+        for (int i = 0; i < 400; i++) {
+            double distance = 32 * Math.sqrt(i);
+            BlockPos place = start.offset((int) (distance * Math.cos(i * 2.399963)), 0,
+                    (int) (distance * Math.sin(i * 2.399963)));
+            int grass = 0;
+            for (int dx = -40; dx <= 40; dx += 10) {
+                for (int dz = -40; dz <= 40; dz += 10) {
+                    grass += isGrass(level, place.getX() + dx, place.getZ() + dz) ? 1 : 0;
+                }
+            }
+            if (grass > 48) {
+                return place;
+            }
+        }
+        throw new IllegalStateException("No meadow near the start of this world. Try another -PbenchmarkSeed.");
     }
 
     private static double ground(ServerLevel level, double x, double z) {
@@ -205,7 +235,7 @@ public final class HerdBenchmark implements ModInitializer {
             server.getGameRules().set(GameRules.SPAWN_MOBS, false, server);
             server.getGameRules().set(GameRules.ADVANCE_WEATHER, false, server);
             server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set day");
-            BlockPos start = level.getRespawnData().pos();
+            BlockPos start = findMeadow(level, level.getRespawnData().pos());
             int x = start.getX();
             int z = start.getZ();
             // One player per species, because their herds go their own way.

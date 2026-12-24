@@ -50,6 +50,21 @@ public final class HerdGameTest {
                 "the sheep should drink, thirst: " + sheep.needs().thirst()));
     }
 
+    @GameTest(maxTicks = 600, padding = APART)
+    public void animalLeavesTheWaterAfterDrinking(GameTestHelper helper) {
+        pen(helper);
+        for (int x = 1; x < 7; x++) {
+            for (int z = 1; z < 5; z++) {
+                helper.setBlock(new BlockPos(x, 0, z), Blocks.WATER);
+            }
+        }
+        HerdAnimal sheep = summon(helper, "sheep", 0, 0);
+        helper.runAfterDelay(20, () -> helper.succeedWhen(() -> helper.assertTrue(
+                helper.getLevel().getFluidState(BlockPos.containing(sheep.x(), sheep.y(), sheep.z())).isEmpty()
+                        && helper.getLevel().getFluidState(BlockPos.containing(sheep.x(), sheep.y() - 0.5, sheep.z())).isEmpty(),
+                "the sheep should stand on land")));
+    }
+
     @GameTest(maxTicks = 2_000, padding = APART)
     public void hungryCowEats(GameTestHelper helper) {
         pen(helper);

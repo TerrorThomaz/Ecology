@@ -34,6 +34,7 @@ public final class HerdWorld {
     private final Land land;
     private final boolean needsEnabled;
     private final SplittableRandom random;
+    private final HerdPlanner planner;
     private final Set<HerdAnimal> animals = new LinkedHashSet<>();
     private final Map<AreaKey, PriorityQueue<HerdAnimal>> areas = new LinkedHashMap<>();
     private final Grid grid = new Grid();
@@ -45,6 +46,7 @@ public final class HerdWorld {
         this.land = land;
         this.needsEnabled = needsEnabled;
         this.random = new SplittableRandom(seed);
+        this.planner = new HerdPlanner(land, random);
     }
 
     public void add(HerdAnimal animal, long now) {
@@ -102,9 +104,11 @@ public final class HerdWorld {
                 animal.needs = animal.needs.after(now - animal.decidedAt, herd.activity == Activity.REST);
             }
             if (now >= herd.planAgainAt) {
-                HerdPlanner.plan(herd, herds, land, now, random);
+                planner.plan(herd, herds, animals, now);
             }
-            if (herd.activity == Activity.DRINK && land.canDrink(animal)) {
+            planner.planOwnTrip(animal, now);
+            boolean wantsDrink = herd.activity == Activity.DRINK || animal.isDrinking();
+            if (wantsDrink && land.canDrink(animal)) {
                 drink(animal, herd, now);
             }
             Order order = Steering.choose(animal, herd, grid.neighbours(animal), land, random);
@@ -120,15 +124,22 @@ public final class HerdWorld {
     }
 
     private static void drink(HerdAnimal animal, Herd herd, long now) {
-        if (animal.needs.thirst() > 0.1F) {
+        if (animal.ownTrip != null) {
+            // Whoever comes back from the water has shown the way.
+            if (herd.knownWater == null && !animal.swimming) {
+                herd.knownWater = new Spot(animal.x, animal.y, animal.z);
+            }
+        } else if (animal.needs.thirst() > 0.1F) {
             // The first one there has found a place at the shore that can be reached, and the herd follows.
-            // Not to a pool far below, such as in a cave.
-            if (!herd.shoreFound && Math.abs(animal.y - herd.y) < 6) {
+            // Not to a pool far below, such as in a cave, and not to an animal that swims.
+            if (!herd.shoreFound && !animal.swimming && Math.abs(animal.y - herd.y) < 6) {
                 herd.destination = new Spot(animal.x, animal.y, animal.z);
                 herd.knownWater = herd.destination;
                 herd.shoreFound = true;
             }
-            herd.drankAt = now;
+            if (animal.needs.thirst() > 0.3F) {
+                herd.drankAt = now;
+            }
         }
         animal.needs = animal.needs.afterDrink();
     }
@@ -192,8 +203,9 @@ public final class HerdWorld {
     private void measureHerds() {
         for (Herd herd : herds) {
             herd.size = 0;
+            herd.leaders.clear();
             herd.x = herd.y = herd.z = 0;
-            herd.hunger = herd.thirst = herd.highestThirst = herd.tiredness = 0;
+            herd.hunger = herd.thirst = herd.tiredness = 0;
         }
         for (HerdAnimal animal : animals) {
             Herd herd = animal.herd;
@@ -201,12 +213,14 @@ public final class HerdWorld {
                 continue;
             }
             herd.size++;
+            if (animal.ownTrip != null) {
+                herd.leaders.add(animal);
+            }
             herd.x += animal.x;
             herd.y += animal.y;
             herd.z += animal.z;
             herd.hunger += animal.needs.hunger();
             herd.thirst += animal.needs.thirst();
-            herd.highestThirst = Math.max(herd.highestThirst, animal.needs.thirst());
             herd.tiredness += animal.needs.tiredness();
         }
         for (Herd herd : herds) {

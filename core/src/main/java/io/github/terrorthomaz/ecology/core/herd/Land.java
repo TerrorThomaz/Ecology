@@ -1,6 +1,7 @@
 package io.github.terrorthomaz.ecology.core.herd;
 
 import io.github.terrorthomaz.ecology.core.Species;
+import java.util.List;
 import java.util.Optional;
 import java.util.random.RandomGenerator;
 
@@ -11,8 +12,8 @@ import java.util.random.RandomGenerator;
 public interface Land {
     boolean isNight();
 
-    /** Water near here, but not around {@code avoid}, which may be null. */
-    Optional<Spot> findWater(double x, double y, double z, Spot avoid, RandomGenerator random);
+    /** Water near here, but not around any of the places in {@code avoid}. */
+    Optional<Spot> findWater(double x, double y, double z, List<Spot> avoid, RandomGenerator random);
 
     /** A place with more food for this species than here, if there is one nearby. */
     Optional<Spot> findPasture(Species species, double x, double z, RandomGenerator random);
@@ -23,4 +24,10 @@ public interface Land {
     boolean canDrink(HerdAnimal animal);
 
     boolean canEat(HerdAnimal animal);
+
+    /** The height at which an animal stands on this column, or NaN when it cannot or must not go there. */
+    double height(int x, int z);
+
+    /** Whether the top of this column is water. */
+    boolean isWater(int x, int z);
 }

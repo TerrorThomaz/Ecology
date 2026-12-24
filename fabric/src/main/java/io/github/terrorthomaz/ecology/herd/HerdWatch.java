@@ -83,6 +83,9 @@ public final class HerdWatch {
                     case TRAVEL -> "moving on";
                     case DRINK -> "going to drink";
                 };
+        if (best.leadsTheWay()) {
+            group += ", goes its own way";
+        }
         return String.format(Locale.ROOT, "%s: %s | hungry %.0f%%, thirsty %.0f%%, tired %.0f%%", best.species().key(),
                 group, 100 * needs.hunger(), 100 * needs.thirst(), 100 * needs.tiredness());
     }

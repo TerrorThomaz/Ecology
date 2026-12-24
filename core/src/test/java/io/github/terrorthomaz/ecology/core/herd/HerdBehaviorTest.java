@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.Herd.Activity;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.SplittableRandom;
 import org.junit.jupiter.api.Test;
 
@@ -128,5 +130,76 @@ class HerdBehaviorTest {
             }
         }
         assertTrue(trips < 24, "a fenced herd should mostly graze and rest, but travelled in " + trips + " of 48 checks");
+    }
+
+    @Test
+    void oneSheepThatCannotDrinkDoesNotStarveTheHerd() {
+        HerdAnimal[] stuck = new HerdAnimal[1];
+        Meadow meadow = new Meadow(new Spot(30, 0)) {
+            @Override
+            public boolean canDrink(HerdAnimal animal) {
+                return animal != stuck[0] && super.canDrink(animal);
+            }
+        };
+        for (int i = 0; i < 12; i++) {
+            meadow.addSheep(i % 4 * 3, i / 4 * 3);
+        }
+        stuck[0] = meadow.sheep.getFirst();
+        for (int i = 0; i < 48; i++) {
+            meadow.run(1_000);
+            for (HerdAnimal sheep : meadow.sheep) {
+                assertTrue(sheep.needs().hunger() < 0.9F, "hunger " + sheep.needs() + " after " + i);
+            }
+        }
+    }
+
+    /** How far the herd, without the one very thirsty sheep, moves towards the lake while that sheep walks there. */
+    private static double followsTheLeader(float thirstOfTheOthers) {
+        double sum = 0;
+        for (int run = 0; run < 10; run++) {
+            Meadow meadow = scattered(new Spot(45, 0), 12 + run, 6);
+            meadow.run(150);
+            meadow.sheep.forEach(sheep -> sheep.needs = new Needs(0.1F, thirstOfTheOthers, 0));
+            HerdAnimal leader = meadow.sheep.getFirst();
+            leader.needs = new Needs(0.1F, 0.85F, 0);
+            double before = centreWithout(meadow, leader);
+            meadow.run(500);
+            sum += centreWithout(meadow, leader) - before;
+        }
+        return sum / 10;
+    }
+
+    private static double centreWithout(Meadow meadow, HerdAnimal leader) {
+        return meadow.sheep.stream().filter(sheep -> sheep != leader).mapToDouble(HerdAnimal::x).average().orElseThrow();
+    }
+
+    @Test
+    void aThirstyHerdFollowsItsLeaderMoreThanAContentOne() {
+        double content = followsTheLeader(0.05F);
+        double thirsty = followsTheLeader(0.4F);
+        assertTrue(thirsty > content + 2, "content herd moved " + content + ", thirsty herd " + thirsty);
+        assertTrue(content > 0, "content herd moved " + content);
+    }
+
+    @Test
+    void aWindingRouteNeverSendsAnAnimalToWhereItStands() {
+        HerdAnimal sheep = new HerdAnimal(0, Species.SHEEP, new Needs(0, 0.9F, 0), 0.5, 64, 0.5);
+        // Eight steps out and eight back, one block to the side.
+        List<Spot> route = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            route.add(new Spot(i + 0.5, 64, 0.5));
+        }
+        for (int i = 7; i >= -12; i--) {
+            route.add(new Spot(i + 0.5, 64, 1.5));
+        }
+        sheep.herd = new Herd(0, Species.SHEEP);
+        sheep.herd.size = 1;
+        sheep.ownTrip = new OwnTrip(OwnTrip.Reason.WATER, route, 1_000);
+        Meadow land = new Meadow(null);
+        SplittableRandom random = new SplittableRandom(3);
+        for (int i = 0; i < 50; i++) {
+            Order order = Steering.choose(sheep, sheep.herd, List.of(), land, random);
+            assertTrue(Math.hypot(order.x() - sheep.x, order.z() - sheep.z) > 3, order.toString());
+        }
     }
 }

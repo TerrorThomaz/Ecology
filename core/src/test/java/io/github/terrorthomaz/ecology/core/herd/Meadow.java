@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.random.RandomGenerator;
 
 /** A flat test world without Minecraft: endless grass, one round lake, and a day and night. */
-final class Meadow implements Land {
+class Meadow implements Land {
     static final int DAY = 24_000;
     /** Roughly how far a walking sheep gets in one tick. */
     private static final double STEP = 0.1;
@@ -80,9 +80,9 @@ final class Meadow implements Land {
     }
 
     @Override
-    public Optional<Spot> findWater(double x, double y, double z, Spot avoid, RandomGenerator random) {
+    public Optional<Spot> findWater(double x, double y, double z, List<Spot> avoid, RandomGenerator random) {
         return Optional.ofNullable(lake).filter(spot -> spot.distanceTo(x, z) < 64
-                && (avoid == null || avoid.distanceTo(spot.x(), spot.z()) > 24));
+                && avoid.stream().noneMatch(place -> place.distanceTo(spot.x(), spot.z()) < 24));
     }
 
     @Override
@@ -109,5 +109,15 @@ final class Meadow implements Land {
     @Override
     public boolean canEat(HerdAnimal animal) {
         return true;
+    }
+
+    @Override
+    public double height(int x, int z) {
+        return Math.abs(x) < fence && Math.abs(z) < fence ? isWater(x, z) ? 63.5 : 64 : Double.NaN;
+    }
+
+    @Override
+    public boolean isWater(int x, int z) {
+        return lake != null && lake.distanceTo(x + 0.5, z + 0.5) < lakeRadius;
     }
 }

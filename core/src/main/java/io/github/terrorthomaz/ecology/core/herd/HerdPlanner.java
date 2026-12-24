@@ -2,6 +2,8 @@ package io.github.terrorthomaz.ecology.core.herd;
 
 import io.github.terrorthomaz.ecology.core.herd.Herd.Activity;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.random.RandomGenerator;
 
@@ -13,14 +15,32 @@ final class HerdPlanner {
     /** While animals keep reaching the water, the others get this much longer. */
     private static final int WAIT_FOR_DRINKERS = 600;
     private static final int AFTER_PARTIAL_TRIP = 1_200;
+    /** Looking for another way is slow, so a herd without one waits before it looks again. */
+    private static final int AFTER_NO_ROUTE = 300;
+    /** A trip may take longer for as long as the herd gets this many blocks closer each time. */
+    private static final double PROGRESS = 5;
+    private static final int LONGER_TRIP = 600;
+    private static final int SEARCH_CHOICES = 24;
     private static final double JOIN_DISTANCE = 64;
-    private static final float STRAGGLER_THIRST = 0.8F;
-    private static final double WATER_MEMORY = 160;
+    private static final double JOIN_ROUTE = 12;
+    /** An animal that lacks something this badly no longer waits for its herd. */
+    private static final float OWN_WAY = 0.8F;
+    private static final int BETWEEN_OWN_TRIPS = 200;
+    private static final double WATER_MEMORY = 120;
+    private static final int POOR_PLACES = 6;
+    private static final double JUMP = 3;
 
-    private HerdPlanner() {
+    private final Land land;
+    private final RandomGenerator random;
+    private final RouteFinder routes;
+
+    HerdPlanner(Land land, RandomGenerator random) {
+        this.land = land;
+        this.random = random;
+        this.routes = new RouteFinder(land);
     }
 
-    static void plan(Herd herd, Collection<Herd> others, Land land, long now, RandomGenerator random) {
+    void plan(Herd herd, Collection<Herd> others, Collection<HerdAnimal> animals, long now) {
         if (herd.activity == Activity.TRAVEL || herd.activity == Activity.DRINK) {
             if (!isTripOver(herd, now)) {
                 herd.planAgainAt = now + 40;
@@ -32,13 +52,15 @@ final class HerdPlanner {
             herd.grazingSince = now;
         }
         boolean mayTravel = now >= herd.noTripsUntil;
-        if (now >= herd.noWaterTripsUntil && wantsWater(herd, now) && goDrink(herd, land, now, random)) {
+        if (now >= herd.noWaterTripsUntil && wantsWater(herd) && goDrink(herd, animals, now)) {
             return;
         }
-        if (mayTravel && herd.size < Habits.of(herd.species).joinBelow() && joinOthers(herd, others, now)) {
+        if (mayTravel && herd.size < Habits.of(herd.species).joinBelow() && joinOthers(herd, others, animals, now)) {
             return;
         }
-        if (land.isNight() || herd.tiredness > 0.8F) {
+        // A herd that is still hungry at nightfall looks for food first.
+        boolean canSleep = herd.hunger < 0.6F;
+        if (canSleep && land.isNight() || herd.tiredness > 0.8F) {
             settle(herd, Activity.REST, now, 400 + random.nextInt(200));
             return;
         }
@@ -47,10 +69,11 @@ final class HerdPlanner {
         if (mayTravel && herd.hunger > 0.2F && fieldIsDone) {
             herd.grazingSince = now;
             Optional<Spot> pasture = land.findPasture(herd.species, herd.x, herd.z, random);
-            if (pasture.isPresent()) {
-                travel(herd, Activity.TRAVEL, pasture.get(), now);
+            if (pasture.isPresent() && travel(herd, Activity.TRAVEL, pasture.get(), animals, now)) {
                 return;
             }
+            // Try another direction soon if this place has nothing to offer.
+            herd.grazingSince = now - SAME_FIELD_TIME + AFTER_NO_ROUTE;
         }
         boolean nap = herd.hunger < 0.2F && random.nextFloat() < herd.tiredness;
         settle(herd, nap ? Activity.REST : Activity.GRAZE, now, 300 + random.nextInt(300));
@@ -60,7 +83,7 @@ final class HerdPlanner {
         double left = herd.destination.distanceTo(herd.x, herd.z);
         if (herd.activity == Activity.DRINK) {
             // Everyone gets a turn at the water before the herd moves on.
-            if (herd.thirst < 0.15F && herd.highestThirst < STRAGGLER_THIRST) {
+            if (herd.thirst < 0.15F) {
                 return true;
             }
         } else if (left <= Math.max(4, herd.comfortRadius())) {
@@ -69,49 +92,153 @@ final class HerdPlanner {
         if (now < herd.travelEndsAt) {
             return false;
         }
-        if (herd.activity == Activity.DRINK && herd.drankAt > 0) {
-            if (now - herd.drankAt < WAIT_FOR_DRINKERS) {
-                return false;
-            }
+        if (herd.drankAt == 0 && herd.closestSoFar - left >= PROGRESS) {
+            // Slow because of the hills, but still on its way.
+            herd.closestSoFar = left;
+            herd.travelEndsAt = now + LONGER_TRIP;
+            return false;
+        }
+        if (herd.activity == Activity.TRAVEL) {
+            herd.noTripsUntil = now + (herd.route == null ? AFTER_FAILED_TRIP : AFTER_PARTIAL_TRIP);
+        } else if (herd.drankAt == 0) {
+            herd.noWaterTripsUntil = now + (herd.route == null ? AFTER_FAILED_TRIP / 2 : AFTER_PARTIAL_TRIP);
+            herd.avoid(herd.knownWater, POOR_PLACES);
+        } else if (now - herd.drankAt < WAIT_FOR_DRINKERS && herd.thirst > 0.15F && !needsFoodMore(herd)) {
+            return false;
+        } else {
             // The water is fine, but someone cannot get there now. Try again soon.
             herd.noWaterTripsUntil = now + AFTER_PARTIAL_TRIP;
-            herd.noStragglerTripsUntil = now + AFTER_FAILED_TRIP;
-            herd.poorWater = herd.knownWater;
-            herd.knownWater = null;
-            return true;
-        }
-        if (herd.activity == Activity.DRINK) {
-            herd.noWaterTripsUntil = now + AFTER_FAILED_TRIP / 2;
-            herd.poorWater = herd.knownWater;
-            herd.knownWater = null;
-        } else {
-            herd.noTripsUntil = now + AFTER_FAILED_TRIP;
         }
         return true;
     }
 
-    /** One very thirsty animal is not outvoted, but it cannot keep a hungry herd from eating either. */
-    private static boolean wantsWater(Herd herd, long now) {
-        if (herd.hunger > 0.6F && herd.hunger > herd.thirst) {
-            return false;
-        }
-        return herd.thirst > 0.5F || herd.highestThirst > STRAGGLER_THIRST && now >= herd.noStragglerTripsUntil;
+    private static boolean wantsWater(Herd herd) {
+        return herd.thirst > 0.5F && !needsFoodMore(herd);
     }
 
-    private static boolean goDrink(Herd herd, Land land, long now, RandomGenerator random) {
+    private static boolean needsFoodMore(Herd herd) {
+        return herd.hunger > 0.6F && herd.hunger > herd.thirst;
+    }
+
+    private boolean goDrink(Herd herd, Collection<HerdAnimal> animals, long now) {
         if (herd.knownWater == null || herd.knownWater.distanceTo(herd.x, herd.z) > WATER_MEMORY) {
             herd.knownWater = land.findWater(herd.x, herd.y, herd.z, herd.poorWater, random).orElse(null);
-            // If there is nothing else, the poor water is worth another try next time.
-            herd.poorWater = null;
+            if (herd.knownWater == null) {
+                // There is nothing else, so the poor places are worth another try next time.
+                herd.poorWater.clear();
+                herd.noWaterTripsUntil = now + AFTER_NO_ROUTE;
+                Spot lowest = lowestAround(herd.x, herd.y, herd.z);
+                return lowest != null && travel(herd, Activity.TRAVEL, lowest, animals, now);
+            }
         }
-        if (herd.knownWater == null) {
-            return false;
+        if (travel(herd, Activity.DRINK, herd.knownWater, animals, now)) {
+            return true;
         }
-        travel(herd, Activity.DRINK, herd.knownWater, now);
-        return true;
+        herd.avoid(herd.knownWater, POOR_PLACES);
+        herd.noWaterTripsUntil = now + AFTER_NO_ROUTE;
+        return false;
     }
 
-    private static boolean joinOthers(Herd herd, Collection<Herd> others, long now) {
+    /** Water collects in the valleys, so a herd that knows of none heads for the lowest land around. */
+    private Spot lowestAround(double x, double y, double z) {
+        Spot lowest = null;
+        double lowestHeight = y;
+        for (int i = 0; i < SEARCH_CHOICES; i++) {
+            double angle = random.nextDouble(2 * Math.PI);
+            double distance = random.nextDouble(30, 80);
+            Spot spot = new Spot(x + distance * Math.cos(angle), z + distance * Math.sin(angle));
+            double height = land.height((int) Math.floor(spot.x()), (int) Math.floor(spot.z()));
+            if (height < lowestHeight) {
+                lowest = spot;
+                lowestHeight = height;
+            }
+        }
+        return lowest;
+    }
+
+    /** Lets an animal that cannot wait any longer set out by itself, and ends its trip when it is done. */
+    void planOwnTrip(HerdAnimal animal, long now) {
+        OwnTrip trip = animal.ownTrip;
+        if (trip != null) {
+            boolean satisfied = trip.reason().urgency(animal.needs) < 0.3F;
+            // Nothing to drink at the end means that this was only a guess, so it looks on from there.
+            boolean arrived = trip.reason() == OwnTrip.Reason.WATER && !land.canDrink(animal)
+                    && trip.destination().distanceTo(animal.x, animal.z) < 3;
+            if (!satisfied && !arrived && now < trip.endsAt()) {
+                return;
+            }
+            animal.ownTrip = null;
+            if (!satisfied) {
+                if (trip.reason() == OwnTrip.Reason.WATER) {
+                    avoid(animal, trip.destination());
+                }
+                animal.noOwnTripsUntil = now + AFTER_NO_ROUTE;
+            }
+            return;
+        }
+        Herd herd = animal.herd;
+        if (now < animal.noOwnTripsUntil || now < herd.noOwnTripsUntil) {
+            return;
+        }
+        boolean thirsty = animal.needs.thirst() > OWN_WAY && animal.needs.thirst() >= animal.needs.hunger();
+        boolean hungry = animal.needs.hunger() > OWN_WAY && !thirsty;
+        // The herd is already on its way, and this animal can get there with the others.
+        boolean helped = thirsty && herd.activity == Activity.DRINK
+                && (herd.route == null || Steering.distanceToRoute(animal, herd.route) < JOIN_ROUTE);
+        if (!thirsty && !hungry || helped || hungry && land.canEat(animal)) {
+            return;
+        }
+        herd.noOwnTripsUntil = now + BETWEEN_OWN_TRIPS;
+        animal.noOwnTripsUntil = now + AFTER_PARTIAL_TRIP;
+        List<Spot> route = thirsty ? ownWayToWater(animal) : land.findPasture(animal.species, animal.x, animal.z, random)
+                .map(pasture -> route(animal, pasture, false, true)).orElse(null);
+        if (route != null) {
+            animal.ownTrip = new OwnTrip(thirsty ? OwnTrip.Reason.WATER : OwnTrip.Reason.FOOD, route,
+                    now + Math.max(TRIP_TIME, 600 + 20L * route.size()));
+        }
+    }
+
+    private List<Spot> ownWayToWater(HerdAnimal animal) {
+        Spot known = animal.herd.knownWater;
+        boolean mayUseKnown = known != null && known.distanceTo(animal.x, animal.z) < WATER_MEMORY
+                && animal.poorWater.stream().noneMatch(poor -> poor.distanceTo(known.x(), known.z()) < 8);
+        Spot water = mayUseKnown ? known
+                : land.findWater(animal.x, animal.y, animal.z, animal.poorWater, random).orElse(null);
+        if (water == null) {
+            animal.poorWater.clear();
+            Spot lowest = lowestAround(animal.x, animal.y, animal.z);
+            return lowest == null ? null : route(animal, lowest, false, true);
+        }
+        List<Spot> route = route(animal, water, true, true);
+        if (route == null) {
+            avoid(animal, water);
+        }
+        return route;
+    }
+
+    private static void avoid(HerdAnimal animal, Spot water) {
+        animal.poorWater.add(water);
+        if (animal.poorWater.size() > POOR_PLACES) {
+            animal.poorWater.removeFirst();
+        }
+    }
+
+    /** The way from one animal to a place, or null. Under a roof the surface says nothing about the way. */
+    private List<Spot> route(HerdAnimal from, Spot to, boolean toWater, boolean mayJump) {
+        if (isUnderRoof(from)) {
+            return null;
+        }
+        List<Spot> route = routes.find(from.x, from.z, to, toWater, 0);
+        // Trapped, perhaps in a steep pond or on a ledge. Jumping down is better than starving.
+        return route == null && mayJump ? routes.find(from.x, from.z, to, toWater, JUMP) : route;
+    }
+
+    private boolean isUnderRoof(HerdAnimal animal) {
+        double surface = land.height((int) Math.floor(animal.x), (int) Math.floor(animal.z));
+        return !(Math.abs(surface - animal.y) < 2);
+    }
+
+    private boolean joinOthers(Herd herd, Collection<Herd> others, Collection<HerdAnimal> animals, long now) {
         Herd closest = null;
         double closestDistance = JOIN_DISTANCE;
         for (Herd other : others) {
@@ -126,24 +253,42 @@ final class HerdPlanner {
         if (closest == null) {
             return false;
         }
-        travel(herd, Activity.TRAVEL, new Spot(closest.x, closest.z), now);
-        return true;
+        if (travel(herd, Activity.TRAVEL, new Spot(closest.x, closest.z), animals, now)) {
+            return true;
+        }
+        herd.noTripsUntil = now + AFTER_NO_ROUTE;
+        return false;
     }
 
-    private static void travel(Herd herd, Activity activity, Spot destination, long now) {
+    /** Sets out for a place, unless the land shows that there is no way to it. */
+    private boolean travel(Herd herd, Activity activity, Spot destination, Collection<HerdAnimal> animals, long now) {
+        HerdAnimal guide = animals.stream().filter(animal -> animal.herd == herd)
+                .min(Comparator.comparingDouble(animal -> Math.hypot(animal.x - herd.x, animal.z - herd.z))).orElseThrow();
+        List<Spot> route = null;
+        // Under a roof the herd just walks in the right direction.
+        if (!isUnderRoof(guide)) {
+            route = route(guide, destination, activity == Activity.DRINK, Math.max(herd.hunger, herd.thirst) > 0.9F);
+            if (route == null) {
+                return false;
+            }
+        }
         herd.activity = activity;
-        herd.destination = destination;
+        herd.route = route;
+        herd.destination = route == null ? destination : route.getLast();
+        herd.closestSoFar = herd.destination.distanceTo(herd.x, herd.z);
         herd.drankAt = 0;
         herd.shoreFound = false;
         herd.planAgainAt = now + 40;
+        double length = route == null ? destination.distanceTo(herd.x, herd.z) : route.size();
         // Far water needs a longer walk, with time left over for detours.
-        long walk = (long) (600 + 20 * destination.distanceTo(herd.x, herd.z));
-        herd.travelEndsAt = now + Math.max(TRIP_TIME, walk);
+        herd.travelEndsAt = now + Math.max(TRIP_TIME, (long) (600 + 20 * length));
+        return true;
     }
 
     private static void settle(Herd herd, Activity activity, long now, int ticks) {
         herd.activity = activity;
         herd.destination = null;
+        herd.route = null;
         herd.planAgainAt = now + ticks;
     }
 }

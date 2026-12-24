@@ -1,6 +1,8 @@
 package io.github.terrorthomaz.ecology.core.herd;
 
 import io.github.terrorthomaz.ecology.core.Species;
+import java.util.ArrayList;
+import java.util.List;
 
 /** A group of animals that share one activity and one destination. */
 public final class Herd {
@@ -20,13 +22,16 @@ public final class Herd {
     double z;
     float hunger;
     float thirst;
-    float highestThirst;
     float tiredness;
 
     Activity activity = Activity.GRAZE;
     Spot destination;
+    /** The way to the destination that all members share, or null when they just walk in its direction. */
+    List<Spot> route;
     long planAgainAt;
     long travelEndsAt;
+    /** How near the herd was to its destination when the trip was last extended. */
+    double closestSoFar;
     long grazingSince;
     /** After a trip that failed, such as in a fenced field, the herd stays put for a while. */
     long noTripsUntil;
@@ -37,10 +42,12 @@ public final class Herd {
     long drankAt;
     /** Whether the destination is a place where a member drank, instead of just some water. */
     boolean shoreFound;
-    /** Water that part of the herd could not reach, so the next search looks elsewhere. */
-    Spot poorWater;
-    /** Until then the herd makes no trip for a single thirsty animal. */
-    long noStragglerTripsUntil;
+    /** Water that the herd could not reach lately, so the next search looks elsewhere. */
+    final List<Spot> poorWater = new ArrayList<>();
+    /** Members on a trip of their own. The others feel a soft pull to go with them. */
+    final List<HerdAnimal> leaders = new ArrayList<>();
+    /** Planning a trip is slow, so members set out one after the other. */
+    long noOwnTripsUntil;
 
     Herd(int id, Species species) {
         this.id = id;
@@ -81,6 +88,15 @@ public final class Herd {
 
     public Activity activity() {
         return activity;
+    }
+
+    /** Forgets the known water and remembers that it is no good. */
+    void avoid(Spot water, int remember) {
+        poorWater.add(water);
+        if (poorWater.size() > remember) {
+            poorWater.removeFirst();
+        }
+        knownWater = null;
     }
 
     /** How far members spread out before they walk back. Grows with the area the herd needs. */

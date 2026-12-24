@@ -13,7 +13,8 @@ The mod is inspired by Klei Wright's video
 ## Status
 
 Sheep, cows and pigs live in herds: they get hungry, thirsty and tired, and the herd eats, drinks,
-rests and moves on together. Cows stand in wide, loose herds. Pigs stay in small, close families and
+rests and moves on together. One that gets too hungry or thirsty sets off by itself, and the others feel
+a soft pull to follow. Cows stand in wide, loose herds. Pigs stay in small, close families and
 dig for roots. The food chain comes next, then living land, the server for friends and new species. Hunger and thirst do not hurt animals yet.
 
 ## Layout

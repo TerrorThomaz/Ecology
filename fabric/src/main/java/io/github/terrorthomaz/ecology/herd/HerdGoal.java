@@ -82,9 +82,20 @@ final class HerdGoal extends Goal {
     private void walk(Path path, double speed) {
         // An animal that is about to starve or die of thirst takes the jump, because it may be trapped already.
         boolean desperate = animal.needs().hunger() > 0.95F || animal.needs().thirst() > 0.95F;
-        if (path != null && (desperate || canWalkBack(path))) {
+        if (path != null && !crossesFence(path) && (desperate || canWalkBack(path))) {
             mob.getNavigation().moveTo(path, speed);
         }
+    }
+
+    /** On a slope an animal can step over a fence from the higher side. The herd rules never send it there. */
+    private boolean crossesFence(Path path) {
+        for (int i = path.getNextNodeIndex(); i < path.getNodeCount(); i++) {
+            BlockPos feet = path.getNodePos(i);
+            if (LevelLand.isFence(mob.level().getBlockState(feet)) || LevelLand.isFence(mob.level().getBlockState(feet.below()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

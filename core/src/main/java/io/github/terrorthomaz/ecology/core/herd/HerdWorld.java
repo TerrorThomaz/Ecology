@@ -101,6 +101,9 @@ public final class HerdWorld {
         List<HerdAnimal> eaters = animals.stream()
                 .filter(animal -> animal.herd == pack && Math.hypot(animal.x - hunter.x, animal.z - hunter.z) < 32).toList();
         eaters.forEach(animal -> animal.needs = animal.needs.afterMeat(meat / eaters.size()));
+        // Measured again right away, or the pack would still feel hungry and go after the next one.
+        pack.hunger = (float) animals.stream().filter(animal -> animal.herd == pack)
+                .mapToDouble(animal -> animal.needs.hunger()).average().orElse(0);
     }
 
     public void killed(HerdAnimal hunter, HerdAnimal prey) {

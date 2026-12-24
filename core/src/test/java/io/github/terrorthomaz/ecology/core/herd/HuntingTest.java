@@ -102,6 +102,23 @@ class HuntingTest {
     }
 
     @Test
+    void aPackStopsAfterItsKill() {
+        // The kill can come at any moment between two measurements of the pack's hunger.
+        for (int moment = 0; moment < 4 * HerdWorld.REFRESH_TICKS; moment++) {
+            Meadow meadow = meadow(Species.SHEEP, 0.9F);
+            HerdAnimal prey = firstPrey(meadow);
+            meadow.run(moment);
+            meadow.world.killed(wolf(meadow), prey);
+            meadow.world.remove(prey);
+            for (int i = 0; i < 200; i++) {
+                meadow.run(1);
+                HerdAnimal next = wolf(meadow).prey();
+                assertTrue(next == null || next == prey, "a full pack should not hunt again, moment " + moment);
+            }
+        }
+    }
+
+    @Test
     void oneFrightenedAnimalAlarmsItsHerdButNotAnother() {
         Meadow meadow = new Meadow(null);
         addGroup(meadow, Species.SHEEP, 12, 0);

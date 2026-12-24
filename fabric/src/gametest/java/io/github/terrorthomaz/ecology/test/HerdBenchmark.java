@@ -67,7 +67,7 @@ public final class HerdBenchmark implements ModInitializer {
     @Override
     public void onInitialize() {
         String mode = System.getProperty("ecology.benchmark");
-        if (mode == null) {
+        if (mode == null || mode.equals("farms")) {
             return;
         }
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> say("%d,%s died: %s%s at %s".formatted(
@@ -194,7 +194,7 @@ public final class HerdBenchmark implements ModInitializer {
         }
     }
 
-    private static boolean isGrass(ServerLevel level, double x, double z) {
+    static boolean isGrass(ServerLevel level, double x, double z) {
         return level.getBlockState(BlockPos.containing(x, ground(level, x, z) - 1, z)).is(Blocks.GRASS_BLOCK);
     }
 
@@ -217,7 +217,7 @@ public final class HerdBenchmark implements ModInitializer {
         throw new IllegalStateException("No meadow near the start of this world. Try another -PbenchmarkSeed.");
     }
 
-    private static double ground(ServerLevel level, double x, double z) {
+    static double ground(ServerLevel level, double x, double z) {
         BlockPos column = BlockPos.containing(x, 0, z);
         level.getChunk(column);
         return level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column).getY();

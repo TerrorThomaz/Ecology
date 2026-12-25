@@ -1,9 +1,13 @@
 package io.github.terrorthomaz.ecology.core.herd;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Finds a way over the surface for a whole herd, one step per column of blocks.
@@ -24,6 +28,12 @@ final class RouteFinder {
     private static final double DEADLY_DROP = 3.5;
     /** Drinking animals wander and swim about, so a cliff or stream this close to the shore will cost lives. */
     private static final int CALM_SHORE = 8;
+    /** From a higher bank an animal can drink, but it cannot climb back when it falls in. */
+    private static final double HIGHEST_BANK = 1.01;
+    /** An animal that can get to this many columns is not trapped. */
+    private static final int OPEN_LAND = 400;
+    /** Land of this many columns is more than a ledge. */
+    private static final int ROOMY = 60;
     /** How much longer to look for a calm shore once there is a poor one. */
     private static final int STEPS_FOR_CALM_SHORE = 1_500;
     /** Slightly too eager on purpose: a route that is a little longer is found much sooner. */
@@ -94,7 +104,7 @@ final class RouteFinder {
             int row = here / SIZE;
             boolean arrived = toWater ? isShore(here, column, row)
                     : kinds[here] == LAND && Math.hypot(originX + column - goalX, originZ + row - goalZ) < closeEnough;
-            if (arrived && toWater && !isCalm(column, row)) {
+            if (arrived && toWater && !(hasLowBank(here, column, row) && isCalm(column, row))) {
                 if (poorShore < 0) {
                     poorShore = here;
                     mostSteps = Math.min(MOST_STEPS, steps + STEPS_FOR_CALM_SHORE);
@@ -125,6 +135,89 @@ final class RouteFinder {
             }
         }
         return poorShore < 0 ? null : trace(poorShore);
+    }
+
+    /**
+     * The way from the water to the closest land with room to live on, or null when there is none. A ledge
+     * under a steep bank is no use, because an animal can only go back into the water from there.
+     */
+    List<Spot> wayOut(double fromX, double fromZ) {
+        int startX = (int) Math.floor(fromX);
+        int startZ = (int) Math.floor(fromZ);
+        prepare(startX, startZ);
+        int start = index(startX, startZ);
+        if (look(start) == BLOCKED) {
+            return null;
+        }
+        Set<Integer> tooSmall = new HashSet<>();
+        costs[start] = 0;
+        cameFrom[start] = -1;
+        push(start, 0);
+        for (int steps = 0; steps < MOST_STEPS && heapSize > 0; steps++) {
+            int here = pop();
+            if (done[here]) {
+                steps--;
+                continue;
+            }
+            done[here] = true;
+            if (kinds[here] == LAND && !tooSmall.contains(here) && isRoomy(here, tooSmall)) {
+                return trace(here);
+            }
+            int column = here % SIZE;
+            int row = here / SIZE;
+            if (column == 0 || row == 0 || column == SIZE - 1 || row == SIZE - 1) {
+                continue;
+            }
+            for (int i = 0; i < 4; i++) {
+                int next = here + DX[i] + DZ[i] * SIZE;
+                if (done[next] || !canStep(here, next, 1)) {
+                    continue;
+                }
+                float cost = costs[here] + stepCost(next);
+                if (cost < costs[next]) {
+                    costs[next] = cost;
+                    cameFrom[next] = here;
+                    push(next, cost);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Whether there is enough land around this column to live on, without swimming. */
+    boolean isRoomy(double x, double z) {
+        int column = (int) Math.floor(x);
+        int row = (int) Math.floor(z);
+        prepare(column, row);
+        int here = index(column, row);
+        return look(here) == LAND && isRoomy(here, new HashSet<>());
+    }
+
+    private boolean isRoomy(int start, Set<Integer> tooSmall) {
+        Set<Integer> found = new HashSet<>(Set.of(start));
+        Deque<Integer> open = new ArrayDeque<>(found);
+        while (!open.isEmpty()) {
+            int here = open.poll();
+            if (found.size() >= ROOMY) {
+                return true;
+            }
+            int column = here % SIZE;
+            int row = here / SIZE;
+            for (int i = 0; i < 4; i++) {
+                int next = clampedIndex(column + DX[i], row + DZ[i]);
+                if (look(next) == LAND && canStep(here, next, 1) && found.add(next)) {
+                    open.add(next);
+                }
+            }
+        }
+        tooSmall.addAll(found);
+        return false;
+    }
+
+    /** Whether a route leads from open land into something like a sinkhole, which nobody gets out of again. */
+    boolean isTrap(double fromX, double fromZ, List<Spot> route) {
+        Spot end = route.getLast();
+        return !canLeave(end.x(), end.z(), OPEN_LAND) && canLeave(fromX, fromZ, OPEN_LAND);
     }
 
     /** Whether an animal can walk to at least this many columns, which it cannot inside a fence. */
@@ -184,6 +277,16 @@ final class RouteFinder {
         for (int i = 0; i < 4; i++) {
             int beside = clampedIndex(column + DX[i], row + DZ[i]);
             if (!isDangerous(here) && look(beside) == WATER && Math.abs(heights[here] - heights[beside]) <= 1.6) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasLowBank(int here, int column, int row) {
+        for (int i = 0; i < 4; i++) {
+            int beside = clampedIndex(column + DX[i], row + DZ[i]);
+            if (look(beside) == WATER && heights[here] - heights[beside] <= HIGHEST_BANK) {
                 return true;
             }
         }

@@ -5,6 +5,7 @@ import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 
 /** Lets births, hunger and recovery happen to the real animals. */
 final class LifeEvents {
@@ -21,10 +22,17 @@ final class LifeEvents {
                 case BIRTH -> addYoung(level, mob, true);
                 case ARRIVAL -> addYoung(level, mob, false);
                 case DEPARTURE -> mob.discard();
-                case HUNGER -> mob.hurtServer(level, level.damageSources().starve(), 1);
-                case THIRST -> mob.hurtServer(level, level.damageSources().dryOut(), 1);
-                case RECOVERY -> mob.heal(1);
+                default -> changeHealth(level, mob, event.kind());
             }
+        }
+    }
+
+    static void changeHealth(ServerLevel level, LivingEntity mob, LifeEvent.Kind kind) {
+        switch (kind) {
+            case HUNGER -> mob.hurtServer(level, level.damageSources().starve(), 1);
+            case THIRST -> mob.hurtServer(level, level.damageSources().dryOut(), 1);
+            case RECOVERY -> mob.heal(1);
+            default -> throw new IllegalArgumentException(kind + " is not about health");
         }
     }
 

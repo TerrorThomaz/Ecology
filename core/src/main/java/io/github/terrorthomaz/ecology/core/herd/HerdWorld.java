@@ -196,6 +196,16 @@ public final class HerdWorld {
         }
     }
 
+    /** The way from the water to land that is worth going to, or null. */
+    public List<Spot> wayOut(double x, double z, long now) {
+        return planner.wayOut(x, z, now);
+    }
+
+    /** Whether this is more than a ledge or a small rock in the water. */
+    public boolean isRoomy(double x, double z) {
+        return planner.isRoomy(x, z);
+    }
+
     Collection<PriorityQueue<HerdAnimal>> areas() {
         return areas.values();
     }

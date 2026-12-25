@@ -26,7 +26,8 @@ Thirsty herds head for water that other animals have found, or for the nearest r
 
 Animals that you keep get hungry and thirsty too, also when they have a name tag, a leash or a saddle. Feed
 them by hand with what they like, and use a water bucket on them to let them drink.
-An animal tied to a fence grazes and drinks where its leash reaches. A field of 10 by 10 blocks of grass with one block of water kept
+An animal tied to a fence grazes and drinks where its leash reaches. Tamed wolves need meat and water as well: they
+also eat what they catch, drink when there is water next to them, and whine when they need something. A field of 10 by 10 blocks of grass with one block of water kept
 eight sheep, cows or pigs healthy in a test of six in-game days. Without water they die within two days.
 Kept animals only have young when a player feeds them, and they do not count as wildlife.
 Living land comes next, then the server for friends and new species.
@@ -65,8 +66,8 @@ The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It 
 
 The first start creates these files in `config/ecology`. Changes apply after a restart.
 
-- `features.json` switches a whole feature off: `needs`, `herding`, `food_chain`, `populations` or
-  `living_land`.
+- `features.json` switches a whole feature off: `needs`, `herding`, `food_chain`, `populations`, `pet_needs`
+  (hungry tamed wolves) or `living_land`.
 - `species/sheep.json`, `cow.json`, `pig.json` and `wolf.json` switch one animal off. With `wolf.json` off, wild wolves
   behave as in unmodded Minecraft.
 

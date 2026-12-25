@@ -11,6 +11,7 @@ import io.github.terrorthomaz.ecology.core.herd.HerdScheduler;
 import io.github.terrorthomaz.ecology.core.herd.HerdWorld;
 import io.github.terrorthomaz.ecology.core.herd.KnownWaters;
 import io.github.terrorthomaz.ecology.core.herd.Needs;
+import io.github.terrorthomaz.ecology.core.herd.Pet;
 import io.github.terrorthomaz.ecology.core.herd.Populations;
 import io.github.terrorthomaz.ecology.core.herd.Populations.RegionKey;
 import java.util.Collection;
@@ -54,7 +55,7 @@ public final class Herds {
             Codec.FLOAT.fieldOf("thirst").forGetter(Needs::thirst),
             Codec.FLOAT.fieldOf("tiredness").forGetter(Needs::tiredness)
     ).apply(needs, Needs::new));
-    private static final AttachmentType<Needs> NEEDS = AttachmentRegistry.createPersistent(
+    static final AttachmentType<Needs> NEEDS = AttachmentRegistry.createPersistent(
             Identifier.fromNamespaceAndPath(EcologyMod.MOD_ID, "needs"), NEEDS_CODEC);
 
     /** Where an animal is counted, and when it can have young again. */
@@ -75,6 +76,7 @@ public final class Herds {
 
     private final EcologySettings settings;
     private final HerdScheduler scheduler = new HerdScheduler(BUDGET_NANOS, System::nanoTime);
+    private final Pets pets = new Pets();
     private final Map<ServerLevel, LevelHerds> levels = new LinkedHashMap<>();
     private HerdScheduler.Report lastReport = new HerdScheduler.Report(0, 0, 0);
     private double averageNanos;
@@ -110,10 +112,18 @@ public final class Herds {
             }
         });
         if (settings.isEnabled(Feature.NEEDS)) {
+            if (settings.isEnabled(Feature.PET_NEEDS)) {
+                pets.register();
+            }
             new HandFeeding(this).register();
         }
         ServerTickEvents.END_SERVER_TICK.register(this::tick);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> levels.clear());
+    }
+
+    /** The tamed wolves. Empty when their needs are switched off. */
+    public Pets pets() {
+        return pets;
     }
 
     public HerdScheduler.Report lastReport() {
@@ -141,9 +151,14 @@ public final class Herds {
         return herds == null ? null : herds.animals.get(entity);
     }
 
-    /** Changes what an animal lacks, for tests. */
+    /** Changes what an animal lacks, because it was fed or for tests. */
     public void setNeeds(Entity entity, Needs needs) {
-        find(entity).setNeeds(needs);
+        Pet pet = pets.find(entity);
+        if (pet != null) {
+            pet.setNeeds(needs);
+        } else {
+            find(entity).setNeeds(needs);
+        }
     }
 
     void charge(long nanos) {
@@ -184,8 +199,9 @@ public final class Herds {
         mob.getGoalSelector().removeAllGoals(goal ->
                 goal instanceof RandomStrollGoal || goal instanceof HerdGoal || goal instanceof LeaveWaterGoal
                         || goal instanceof TiedGoal || goal instanceof EatBlockGoal);
-        mob.getGoalSelector().addGoal(priority, new LeaveWaterGoal(mob, animal, this));
-        mob.getGoalSelector().addGoal(priority, new HerdGoal(mob, animal, this));
+        LeaveWaterGoal leavingWater = new LeaveWaterGoal(mob, animal, this);
+        mob.getGoalSelector().addGoal(priority, leavingWater);
+        mob.getGoalSelector().addGoal(priority, new HerdGoal(mob, animal, this, leavingWater));
         if (!species.isPredator() && settings.isEnabled(Feature.NEEDS)) {
             mob.getGoalSelector().addGoal(priority, new TiedGoal(mob, animal, this, herds.land));
         }

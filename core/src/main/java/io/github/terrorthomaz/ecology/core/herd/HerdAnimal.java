@@ -51,9 +51,7 @@ public final class HerdAnimal {
     Populations.RegionKey region;
     /** In world time, see {@link Populations#setTime}. 0 means not decided yet. */
     long noYoungUntil;
-    /** Ticks without any food or water left, and ticks of being well. */
-    long suffering;
-    long recovering;
+    final PainClock clock = new PainClock();
     /** Water that this animal could not reach lately. */
     final List<Spot> poorWater = new ArrayList<>();
     long decidedAt;

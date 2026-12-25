@@ -1,6 +1,7 @@
 package io.github.terrorthomaz.ecology.core.herd;
 
 import io.github.terrorthomaz.ecology.core.herd.Herd.Activity;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -28,6 +29,7 @@ final class HerdPlanner {
     private static final double LEG = 60;
     private static final double JOIN_ROUTE = 12;
     private static final int REACH_MEMORY = 600;
+    private static final int WAY_OUT_MEMORY = 1_200;
     private static final int OUT_OF_REACH_MEMORY = 3_000;
     /** A place from which an animal can reach fewer blocks than this counts as fenced in. */
     private static final int FARM_SIZE = 1_500;
@@ -50,6 +52,10 @@ final class HerdPlanner {
     private final KnownWaters waters;
     private final RandomGenerator random;
     private final RouteFinder routes;
+    private final List<WayOut> waysOut = new ArrayList<>();
+
+    private record WayOut(List<Spot> spots, long foundAt) {
+    }
 
     HerdPlanner(Land land, Populations populations, KnownWaters waters, RandomGenerator random) {
         this.waters = waters;
@@ -306,6 +312,27 @@ final class HerdPlanner {
         return animal.enclosed;
     }
 
+    /** The way out of the water for a swimming animal, or null. The others that swim nearby can use it too. */
+    List<Spot> wayOut(double x, double z, long now) {
+        waysOut.removeIf(way -> now - way.foundAt > WAY_OUT_MEMORY);
+        for (WayOut way : waysOut) {
+            for (int i = 0; i < way.spots.size(); i++) {
+                if (way.spots.get(i).distanceTo(x, z) < 2) {
+                    return way.spots.subList(i, way.spots.size());
+                }
+            }
+        }
+        List<Spot> found = routes.wayOut(x, z);
+        if (found != null) {
+            waysOut.add(new WayOut(found, now));
+        }
+        return found;
+    }
+
+    boolean isRoomy(double x, double z) {
+        return routes.isRoomy(x, z);
+    }
+
     /** Water collects in the valleys, so a herd that knows of none heads for the lowest land around. */
     private Spot lowestAround(double x, double y, double z) {
         Spot lowest = null;
@@ -403,7 +430,11 @@ final class HerdPlanner {
         }
         List<Spot> route = routes.find(from.x, from.z, to, toWater, 0);
         // Trapped, perhaps in a steep pond or on a ledge. Jumping down is better than starving.
-        return route == null && mayJump ? routes.find(from.x, from.z, to, toWater, JUMP) : route;
+        if (route != null || !mayJump) {
+            return route;
+        }
+        route = routes.find(from.x, from.z, to, toWater, JUMP);
+        return route != null && routes.isTrap(from.x, from.z, route) ? null : route;
     }
 
     private boolean isUnderRoof(HerdAnimal animal) {

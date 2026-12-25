@@ -71,6 +71,8 @@ tasks.named('runBenchmark') {
     def folder = layout.buildDirectory.dir("run/${benchmarkDir}").get().asFile
     // Flat land makes runs comparable. The other runs need real hills and water.
     def world = benchmarkMode == 'scale' ? 'flat' : 'normal'
+    def gen = providers.gradleProperty('gen').getOrElse('vanilla')
+    jvmArgs '-Xmx4G', '-Djava.awt.headless=true', '-Dsurvey.centre=' + providers.gradleProperty('centre').getOrElse(''), '-Dsurvey.water=' + providers.gradleProperty('water').getOrElse('false')
     doFirst {
         folder.mkdirs()
         new File(folder, 'eula.txt').text = 'eula=true\n'
@@ -80,9 +82,17 @@ tasks.named('runBenchmark') {
             online-mode=false
             max-tick-time=-1
             level-seed=${benchmarkSeed}
-            level-type=minecraft\\:${world}
+            level-type=${gen == 'fgw' ? 'freshgenerator\\:world' : 'minecraft\\:' + world}
             """.stripIndent()
         // Every run starts in a new world.
         new File(folder, 'world').deleteDir()
+        def mods = new File(folder, 'mods'); mods.deleteDir(); mods.mkdirs()
+        def dl = '/home/user/dl'
+        if (gen == 'fgw') { new File(mods, 'fgw.jar').bytes = new File("$dl/fgw/fgw.jar").bytes }
+        if (gen == 'rtf') {
+            new File(mods, 'rtf.jar').bytes = new File("$dl/rtf/reterraforged-0.0.44-fabric-26.4.jar").bytes
+            def packs = new File(folder, 'world/datapacks'); packs.mkdirs()
+            new File(packs, 'reterraforged-preset.zip').bytes = new File("$dl/presets/${providers.gradleProperty('rtfPreset').getOrElse('default')}.zip").bytes
+        }
     }
 }

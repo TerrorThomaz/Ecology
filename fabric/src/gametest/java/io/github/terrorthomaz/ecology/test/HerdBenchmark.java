@@ -67,7 +67,7 @@ public final class HerdBenchmark implements ModInitializer {
     @Override
     public void onInitialize() {
         String mode = System.getProperty("ecology.benchmark");
-        if (mode == null || mode.equals("farms")) {
+        if (mode == null || mode.equals("farms") || mode.equals("survey")) {
             return;
         }
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> say("%d,%s died: %s%s at %s".formatted(
@@ -274,6 +274,15 @@ public final class HerdBenchmark implements ModInitializer {
             HerdWorld world = EcologyMod.herds().worlds().iterator().next();
             for (Species species : Species.values()) {
                 follow(level, world, species);
+            }
+        }
+        if (ticks % 12_000 == 0) {
+            HerdWorld w = EcologyMod.herds().worlds().iterator().next();
+            for (Species sp : Species.values()) {
+                var l = w.animals().stream().filter(a -> a.species() == sp).toList();
+                say("SUMMARY " + ticks + " " + sp.key() + " loaded " + l.size() + " hungry " + l.stream().filter(a -> a.needs().hunger() > 0.9).count()
+                        + " thirsty " + l.stream().filter(a -> a.needs().thirst() > 0.9).count()
+                        + " underground " + l.stream().filter(a -> ground(level, a.x(), a.z()) - a.y() > 4).count());
             }
         }
         if (ticks == DAYS * DAY) {

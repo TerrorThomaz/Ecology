@@ -30,7 +30,14 @@ An animal tied to a fence grazes and drinks where its leash reaches. Tamed wolve
 also eat what they catch, drink when there is water next to them, and whine when they need something. A field of 10 by 10 blocks of grass with one block of water kept
 eight sheep, cows or pigs healthy in a test of six in-game days. Without water they die within two days.
 Kept animals only have young when a player feeds them, and they do not count as wildlife.
-Living land comes next, then the server for friends and new species.
+
+The land reacts to the animals. Routes that herds use often wear down to bare trails, later herds stay on a trail
+they meet, and an unused one grows over again after six to nine in-game days. Grazed ground gets its grass back after two
+days of rest, and dung makes new grass sprout. Grown trees drop a seed now and then, up to four a day per region of 256 by
+256 blocks, and sheep and cows eat the young trees they come across. Trails and young trees keep away from anything
+that players or villagers have built, and only Minecraft's own blocks are used, so a world stays whole without the mod.
+Turning `mobGriefing` off also stops animals from making trails and eating young trees.
+The server for friends comes next, and then new species.
 
 ## Layout
 
@@ -67,7 +74,7 @@ The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It 
 The first start creates these files in `config/ecology`. Changes apply after a restart.
 
 - `features.json` switches a whole feature off: `needs`, `herding`, `food_chain`, `populations`, `pet_needs`
-  (hungry tamed wolves) or `living_land`.
+  (hungry tamed wolves) or `living_land`. With the last one off, trails that are already there stay as they are.
 - `species/sheep.json`, `cow.json`, `pig.json` and `wolf.json` switch one animal off. With `wolf.json` off, wild wolves
   behave as in unmodded Minecraft.
 

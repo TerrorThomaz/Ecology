@@ -7,6 +7,9 @@ import java.util.PriorityQueue;
 
 /** The core's view of one animal. The adapter reports where it is and carries out its orders. */
 public final class HerdAnimal {
+    /** In steps of its route. */
+    private static final int LONG_TRIP = 16;
+
     final int id;
     final Species species;
 
@@ -189,6 +192,12 @@ public final class HerdAnimal {
     public boolean isUnderway() {
         boolean hasRoute = ownTrip != null || herd != null && herd.route != null;
         return hasRoute && order.kind() == Order.Kind.WALK && order.isExact();
+    }
+
+    /** Whether its steps count towards a trail. Animals that shuffle about in a field do not make one. */
+    public boolean wearsTrail() {
+        List<Spot> route = ownTrip != null ? ownTrip.route() : herd == null ? null : herd.route;
+        return isUnderway() && !swimming && !enclosed && !marked && route.size() >= LONG_TRIP;
     }
 
     /** Whether it is on its way to a drink or having one, with its herd or alone. */

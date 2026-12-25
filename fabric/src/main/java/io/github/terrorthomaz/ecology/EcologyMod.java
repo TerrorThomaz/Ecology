@@ -1,9 +1,11 @@
 package io.github.terrorthomaz.ecology;
 
 import io.github.terrorthomaz.ecology.core.EcologySettings;
+import io.github.terrorthomaz.ecology.core.Feature;
 import io.github.terrorthomaz.ecology.core.SettingsFiles;
 import io.github.terrorthomaz.ecology.herd.HerdWatch;
 import io.github.terrorthomaz.ecology.herd.Herds;
+import io.github.terrorthomaz.ecology.land.LivingLand;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.loader.api.FabricLoader;
@@ -18,6 +20,7 @@ public final class EcologyMod implements ModInitializer {
     private static EcologySettings settings = EcologySettings.defaults();
     private static Herds herds;
     private static HerdWatch herdWatch;
+    private static LivingLand livingLand;
 
     public static EcologySettings settings() {
         return settings;
@@ -32,10 +35,19 @@ public final class EcologyMod implements ModInitializer {
         return herdWatch;
     }
 
+    /** The changing land, or null when it is switched off. */
+    public static LivingLand livingLand() {
+        return livingLand;
+    }
+
     @Override
     public void onInitialize() {
         settings = SettingsFiles.load(FabricLoader.getInstance().getConfigDir().resolve(MOD_ID), LOGGER::warn);
-        herds = new Herds(settings);
+        livingLand = settings.isEnabled(Feature.LIVING_LAND) ? new LivingLand() : null;
+        if (livingLand != null) {
+            livingLand.register();
+        }
+        herds = new Herds(settings, livingLand);
         herds.register();
         herdWatch = new HerdWatch(herds);
         herdWatch.register();

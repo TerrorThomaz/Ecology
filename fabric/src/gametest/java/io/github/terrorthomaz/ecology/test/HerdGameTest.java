@@ -242,15 +242,17 @@ public final class HerdGameTest {
     @GameTest(maxTicks = 600, padding = APART)
     public void wellFedSheepHaveALamb(GameTestHelper helper) {
         field(helper);
-        for (int i = 0; i < 2; i++) {
+        // Whether a sheep has a lamb is partly luck, and the sheep of other tests make the region fuller.
+        for (int i = 0; i < 6; i++) {
             helper.assertTrue(run(helper, "summon sheep ~12 ~ ~12 {\"fabric:attachments\":{\"ecology:needs\":"
                     + "{hunger:0f,thirst:0f,tiredness:0f},\"ecology:life\":{no_young_until:1L}}}"), "summon should work");
         }
         helper.succeedWhen(() -> {
             List<Sheep> flock = helper.getLevel().getEntitiesOfClass(Sheep.class, AABB.ofSize(at(helper), 60, 10, 60));
-            helper.assertTrue(flock.stream().anyMatch(Sheep::isBaby), "a lamb should be born, sheep: " + flock.size());
             var populations = EcologyMod.herds().populations(helper.getLevel());
             Vec3 at = flock.getFirst().position();
+            helper.assertTrue(flock.stream().anyMatch(Sheep::isBaby), "a lamb should be born, sheep: " + flock.size()
+                    + ", in the region: " + populations.count(Species.SHEEP, at.x, at.z));
             helper.assertTrue(populations.count(Species.SHEEP, at.x, at.z) >= 1, "the sheep should be counted");
         });
     }

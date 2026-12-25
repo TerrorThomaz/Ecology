@@ -324,6 +324,9 @@ public final class HerdBenchmark implements ModInitializer {
                     EcologyMod.herds().averageMillis()));
         }
         worstEcologyNanos = 0;
+        if (EcologyMod.livingLand() != null) {
+            say("LAND " + ticks + " " + EcologyMod.livingLand().summary(players.getFirst().level()));
+        }
     }
 
     private void follow(ServerLevel level, HerdWorld world, Species species) {

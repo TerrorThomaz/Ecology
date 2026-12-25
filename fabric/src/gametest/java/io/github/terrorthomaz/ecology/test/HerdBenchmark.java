@@ -31,7 +31,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
  * Measures how herds scale on a real server: {@code ./gradlew :fabric:runBenchmark}.
  *
  * <p>Crowding (more animals in one place) and spreading out (more places) are measured apart.
- * {@code -Decology.benchmark=soak} follows a herd of each species for three in-game days instead.
+ * {@code -Decology.benchmark=soak} follows a herd of each species for three in-game days instead,
+ * or for as many as {@code -PbenchmarkDays} says.
  */
 public final class HerdBenchmark implements ModInitializer {
     private static final int SETTLE_TICKS = 400;
@@ -233,7 +234,7 @@ public final class HerdBenchmark implements ModInitializer {
                 (double) decisions / MEASURE_TICKS, overBudget, memory));
     }
 
-    private static final int DAYS = 3;
+    private static final int DAYS = Integer.getInteger("ecology.benchmark.days", 3);
     private static final int DAY = 24_000;
 
     private void soak(MinecraftServer server) {

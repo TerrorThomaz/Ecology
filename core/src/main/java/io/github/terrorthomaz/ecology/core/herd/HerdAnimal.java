@@ -25,6 +25,8 @@ public final class HerdAnimal {
     OwnTrip ownTrip;
     long noOwnTripsUntil;
     boolean young;
+    /** Badly hurt, so it stays out of a fight. */
+    boolean weak;
     /** The turns of the area this animal waits in. */
     PriorityQueue<HerdAnimal> queue;
 
@@ -40,6 +42,15 @@ public final class HerdAnimal {
     boolean enclosed;
     long enclosedCheckedAt = Long.MIN_VALUE;
     boolean mayBeHunted = true;
+    /** Whether a player has named, leashed or saddled it. */
+    boolean marked;
+    /** Where it is counted, or null when it is not counted as a wild animal. */
+    Populations.RegionKey region;
+    /** In world time, see {@link Populations#setTime}. 0 means not decided yet. */
+    long noYoungUntil;
+    /** Ticks without any food or water left, and ticks of being well. */
+    long suffering;
+    long recovering;
     /** Water that this animal could not reach lately. */
     final List<Spot> poorWater = new ArrayList<>();
     long decidedAt;
@@ -80,18 +91,41 @@ public final class HerdAnimal {
         this.young = young;
     }
 
+    public void setWeak(boolean weak) {
+        this.weak = weak;
+    }
+
     /** Reports whether predators may choose this animal. Animals that belong to someone are left alone. */
     public void setMayBeHunted(boolean mayBeHunted) {
         this.mayBeHunted = mayBeHunted;
+    }
+
+    /** Reports whether the animal carries a sign of an owner. */
+    public void setMarked(boolean marked) {
+        this.marked = marked;
+    }
+
+    /** Restores what was saved, so that an animal is not counted twice. */
+    public void restore(Populations.RegionKey savedRegion, long savedNoYoungUntil) {
+        region = savedRegion;
+        noYoungUntil = savedNoYoungUntil;
+    }
+
+    public Populations.RegionKey region() {
+        return region;
+    }
+
+    public long noYoungUntil() {
+        return noYoungUntil;
     }
 
     public int id() {
         return id;
     }
 
-    /** What this animal is hunting with its pack, or null. */
+    /** What this animal is hunting with its pack, or null. A badly hurt one leaves it to the others. */
     public HerdAnimal prey() {
-        return herd != null && herd.activity == Herd.Activity.HUNT ? herd.prey : null;
+        return !weak && herd != null && herd.activity == Herd.Activity.HUNT ? herd.prey : null;
     }
 
     /** The animal it is afraid of, or null. */

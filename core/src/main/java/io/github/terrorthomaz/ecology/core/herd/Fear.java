@@ -26,7 +26,8 @@ final class Fear {
         double dx = animal.x - animal.threatX;
         double dz = animal.z - animal.threatZ;
         double distance = Math.hypot(dx, dz);
-        boolean canFight = !animal.young && animal.threat != null && !animal.threat.removed;
+        // An enemy that is badly hurt has had enough, so it is left to limp away.
+        boolean canFight = !animal.young && animal.threat != null && !animal.threat.removed && !animal.threat.weak;
         double speed = Habits.of(animal.species).flightSpeed();
 
         if (canFight && animal.species == Species.COW && herd.young > 0

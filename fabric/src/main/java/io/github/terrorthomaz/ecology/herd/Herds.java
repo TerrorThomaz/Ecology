@@ -10,10 +10,13 @@ import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
 import io.github.terrorthomaz.ecology.core.herd.HerdScheduler;
 import io.github.terrorthomaz.ecology.core.herd.HerdWorld;
 import io.github.terrorthomaz.ecology.core.herd.Needs;
+import io.github.terrorthomaz.ecology.core.herd.Populations;
+import io.github.terrorthomaz.ecology.core.herd.Populations.RegionKey;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -52,13 +55,30 @@ public final class Herds {
     private static final AttachmentType<Needs> NEEDS = AttachmentRegistry.createPersistent(
             Identifier.fromNamespaceAndPath(EcologyMod.MOD_ID, "needs"), NEEDS_CODEC);
 
+    /** Where an animal is counted, and when it can have young again. */
+    private record Life(Optional<RegionKey> region, long noYoungUntil) {
+        static final Life NEW = new Life(Optional.empty(), 0);
+    }
+
+    private static final Codec<RegionKey> REGION_CODEC = RecordCodecBuilder.create(region -> region.group(
+            Codec.INT.fieldOf("x").forGetter(RegionKey::x),
+            Codec.INT.fieldOf("z").forGetter(RegionKey::z)
+    ).apply(region, RegionKey::new));
+    private static final Codec<Life> LIFE_CODEC = RecordCodecBuilder.create(life -> life.group(
+            REGION_CODEC.optionalFieldOf("region").forGetter(Life::region),
+            Codec.LONG.fieldOf("no_young_until").forGetter(Life::noYoungUntil)
+    ).apply(life, Life::new));
+    private static final AttachmentType<Life> LIFE = AttachmentRegistry.createPersistent(
+            Identifier.fromNamespaceAndPath(EcologyMod.MOD_ID, "life"), LIFE_CODEC);
+
     private final EcologySettings settings;
     private final HerdScheduler scheduler = new HerdScheduler(BUDGET_NANOS, System::nanoTime);
     private final Map<ServerLevel, LevelHerds> levels = new LinkedHashMap<>();
     private HerdScheduler.Report lastReport = new HerdScheduler.Report(0, 0, 0);
     private double averageNanos;
 
-    private record LevelHerds(HerdWorld world, Map<PathfinderMob, HerdAnimal> animals) {
+    /** The populations are null when they are switched off. */
+    private record LevelHerds(HerdWorld world, Map<PathfinderMob, HerdAnimal> animals, SavedPopulations populations) {
     }
 
     public Herds(EcologySettings settings) {
@@ -67,7 +87,11 @@ public final class Herds {
 
     public void register() {
         ServerEntityEvents.ENTITY_LOAD.register(this::add);
-        ServerEntityEvents.ENTITY_UNLOAD.register(this::remove);
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
+            Entity.RemovalReason reason = entity.getRemovalReason();
+            // Going to another dimension is for good too, as far as this one is concerned.
+            remove(entity, level, reason != null && !reason.shouldSave());
+        });
         ServerLivingEntityEvents.AFTER_DAMAGE.register(
                 (victim, source, dealt, taken, blocked) -> hurt(victim, source));
         ServerLivingEntityEvents.AFTER_DEATH.register((victim, source) -> {
@@ -76,7 +100,7 @@ public final class Herds {
             died(victim, source);
             // Minecraft keeps the body for a moment, but the others are done with it.
             if (victim.level() instanceof ServerLevel level) {
-                remove(victim, level);
+                remove(victim, level, true);
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(this::tick);
@@ -137,11 +161,11 @@ public final class Herds {
             return;
         }
         PathfinderMob mob = (PathfinderMob) entity;
-        LevelHerds herds = levels.computeIfAbsent(level, key -> new LevelHerds(
-                new HerdWorld(new LevelLand(key), settings.isEnabled(Feature.NEEDS), key.getSeed()),
-                new LinkedHashMap<>()));
+        LevelHerds herds = levels.computeIfAbsent(level, this::create);
         HerdAnimal animal = new HerdAnimal(mob.getId(), species, mob.getAttachedOrElse(NEEDS, Needs.START),
                 mob.getX(), mob.getY(), mob.getZ());
+        Life life = mob.getAttachedOrElse(LIFE, Life.NEW);
+        animal.restore(life.region.orElse(null), life.noYoungUntil);
         herds.animals.put(mob, animal);
         herds.world.add(animal, level.getServer().getTickCount());
         // Take the place of Minecraft's wandering, which comes after danger, breeding and food.
@@ -155,6 +179,20 @@ public final class Herds {
         if (mob instanceof Wolf wolf) {
             WildWolves.takeOver(wolf, animal);
         }
+    }
+
+    private LevelHerds create(ServerLevel level) {
+        boolean needs = settings.isEnabled(Feature.NEEDS);
+        SavedPopulations saved = needs && settings.isEnabled(Feature.POPULATIONS) ? SavedPopulations.of(level) : null;
+        HerdWorld world = new HerdWorld(new LevelLand(level), needs, level.getSeed(),
+                saved == null ? null : saved.populations(), settings.isEnabled(Feature.OWNED_NEVER_STARVE));
+        return new LevelHerds(world, new LinkedHashMap<>(), saved);
+    }
+
+    /** The counts of one dimension, or null when they are off or there have been no animals yet. */
+    public Populations populations(ServerLevel level) {
+        LevelHerds herds = levels.get(level);
+        return herds == null || herds.populations == null ? null : herds.populations.populations();
     }
 
     private void hurt(LivingEntity victim, DamageSource source) {
@@ -184,13 +222,15 @@ public final class Herds {
     }
 
     private static boolean isWild(Entity entity) {
-        return !entity.hasCustomName() && !(entity instanceof Mob mob && mob.isLeashed());
+        return !entity.hasCustomName() && !(entity instanceof Mob mob && (mob.isLeashed() || mob.isSaddled()));
     }
 
-    private void remove(Entity entity, ServerLevel level) {
+    private void remove(Entity entity, ServerLevel level, boolean forGood) {
         LevelHerds herds = levels.get(level);
         HerdAnimal animal = herds == null ? null : herds.animals.remove(entity);
-        if (animal != null) {
+        if (animal != null && forGood) {
+            herds.world.died(animal);
+        } else if (animal != null) {
             herds.world.remove(animal);
         }
     }
@@ -202,6 +242,7 @@ public final class Herds {
             levels.forEach((level, herds) -> refresh(level, herds, now));
         }
         lastReport = scheduler.tick(worlds(), now, started);
+        levels.forEach((level, herds) -> LifeEvents.carryOut(level, herds.world.takeLifeEvents()));
         averageNanos += (lastReport.nanos() - averageNanos) / 100;
     }
 
@@ -209,7 +250,8 @@ public final class Herds {
         List<Wolf> tamed = herds.animals.keySet().stream()
                 .filter(mob -> mob instanceof Wolf wolf && wolf.isTame()).map(Wolf.class::cast).toList();
         for (Wolf wolf : tamed) {
-            remove(wolf, level);
+            remove(wolf, level, true);
+            wolf.removeAttached(LIFE);
             wolf.getGoalSelector().removeAllGoals(goal -> goal instanceof HerdGoal || goal instanceof LeaveWaterGoal);
             WildWolves.release(wolf);
         }
@@ -222,7 +264,10 @@ public final class Herds {
             animal.moveTo(mob.getX(), mob.getY(), mob.getZ(), Math.sqrt(closest));
             animal.setSwimming(mob.isInWater());
             animal.setYoung(mob.isBaby());
-            animal.setMayBeHunted(isWild(mob) && settings.isEnabled(Feature.FOOD_CHAIN, animal.species()));
+            animal.setWeak(mob.getHealth() < mob.getMaxHealth() / 2);
+            boolean wild = isWild(mob);
+            animal.setMarked(!wild);
+            animal.setMayBeHunted(wild && settings.isEnabled(Feature.FOOD_CHAIN, animal.species()));
             if (mob instanceof Wolf wolf) {
                 WildWolves.updateTarget(wolf, animal, this);
             }
@@ -230,7 +275,14 @@ public final class Herds {
             if (settings.isEnabled(Feature.NEEDS)) {
                 mob.setAttached(NEEDS, animal.needs());
             }
+            if (herds.populations != null) {
+                mob.setAttached(LIFE, new Life(Optional.ofNullable(animal.region()), animal.noYoungUntil()));
+            }
         });
+        if (herds.populations != null) {
+            herds.populations.populations().setTime(level.getGameTime());
+            herds.populations.setDirty();
+        }
         herds.world.refresh(now);
     }
 }

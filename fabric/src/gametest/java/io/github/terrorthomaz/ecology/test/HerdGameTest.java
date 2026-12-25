@@ -1,7 +1,9 @@
 package io.github.terrorthomaz.ecology.test;
 
 import io.github.terrorthomaz.ecology.EcologyMod;
+import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
+import io.github.terrorthomaz.ecology.core.herd.Needs;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -10,6 +12,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
@@ -195,6 +198,51 @@ public final class HerdGameTest {
                     .anyMatch(goal -> goal.getGoal() instanceof RandomStrollGoal), "a tamed wolf should wander again");
             helper.succeed();
         });
+    }
+
+    @GameTest(maxTicks = 600, padding = APART)
+    public void wellFedSheepHaveALamb(GameTestHelper helper) {
+        field(helper);
+        for (int i = 0; i < 2; i++) {
+            helper.assertTrue(run(helper, "summon sheep ~12 ~ ~12 {\"fabric:attachments\":{\"ecology:needs\":"
+                    + "{hunger:0f,thirst:0f,tiredness:0f},\"ecology:life\":{no_young_until:1L}}}"), "summon should work");
+        }
+        helper.succeedWhen(() -> {
+            List<Sheep> flock = helper.getLevel().getEntitiesOfClass(Sheep.class, AABB.ofSize(at(helper), 60, 10, 60));
+            helper.assertTrue(flock.stream().anyMatch(Sheep::isBaby), "a lamb should be born, sheep: " + flock.size());
+            var populations = EcologyMod.herds().populations(helper.getLevel());
+            Vec3 at = at(helper);
+            helper.assertTrue(populations.count(Species.SHEEP, at.x, at.z) >= 1, "the sheep should be counted");
+        });
+    }
+
+    @GameTest(maxTicks = 4_000, padding = APART)
+    public void hungerHurtsWildSheepButNotNamedOnes(GameTestHelper helper) {
+        // Bare stone, so there is nothing to eat.
+        field(helper);
+        Sheep wild = helper.spawn(EntityTypes.SHEEP, new BlockPos(15, 1, 15));
+        Sheep named = helper.spawn(EntityTypes.SHEEP, new BlockPos(16, 1, 16));
+        named.setCustomName(Component.literal("Dolly"));
+        helper.onEachTick(() -> {
+            for (Sheep sheep : List.of(wild, named)) {
+                if (sheep.isAlive()) {
+                    EcologyMod.herds().setNeeds(sheep, new Needs(1, 0, 0));
+                }
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(wild.getHealth() < wild.getMaxHealth(), "hunger should hurt the wild sheep");
+            helper.assertTrue(named.getHealth() >= named.getMaxHealth(), "the named sheep should be unharmed");
+        });
+    }
+
+    /** Open land, large enough not to count as someone's farm. Its middle is closed off by the test itself. */
+    private static void field(GameTestHelper helper) {
+        for (int x = -20; x < 32; x++) {
+            for (int z = -20; z < 32; z++) {
+                helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+            }
+        }
     }
 
     private static void pen(GameTestHelper helper) {

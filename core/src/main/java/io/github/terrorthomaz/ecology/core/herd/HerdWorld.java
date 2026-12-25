@@ -35,6 +35,8 @@ public final class HerdWorld {
     private final boolean needsEnabled;
     private final SplittableRandom random;
     private final HerdPlanner planner;
+    /** Null when populations are switched off. */
+    private final LifeCycle life;
     private final Set<HerdAnimal> animals = new LinkedHashSet<>();
     private final Map<AreaKey, PriorityQueue<HerdAnimal>> areas = new LinkedHashMap<>();
     private final Grid grid = new Grid();
@@ -42,11 +44,18 @@ public final class HerdWorld {
     private int nextHerdId;
     private long regroupAt;
 
+    /** Herds without births and deaths. */
     public HerdWorld(Land land, boolean needsEnabled, long seed) {
+        this(land, needsEnabled, seed, null, true);
+    }
+
+    /** @param populations the counts to keep up to date, or null to leave out births and deaths */
+    public HerdWorld(Land land, boolean needsEnabled, long seed, Populations populations, boolean ownedNeverStarve) {
         this.land = land;
         this.needsEnabled = needsEnabled;
         this.random = new SplittableRandom(seed);
-        this.planner = new HerdPlanner(land, random);
+        this.planner = new HerdPlanner(land, populations, random);
+        this.life = populations == null ? null : new LifeCycle(populations, ownedNeverStarve, planner, random);
     }
 
     public void add(HerdAnimal animal, long now) {
@@ -61,6 +70,19 @@ public final class HerdWorld {
     public void remove(HerdAnimal animal) {
         animal.removed = true;
         animals.remove(animal);
+    }
+
+    /** Removes an animal that does not come back, unlike one that is only unloaded. */
+    public void died(HerdAnimal animal) {
+        remove(animal);
+        if (life != null) {
+            life.died(animal);
+        }
+    }
+
+    /** The births, deaths and pains since the last call. */
+    public List<LifeEvent> takeLifeEvents() {
+        return life == null ? List.of() : life.takeEvents();
     }
 
     public Collection<HerdAnimal> animals() {
@@ -81,6 +103,9 @@ public final class HerdWorld {
         measureHerds();
         noticeHunters(now);
         passOnAlarms(now);
+        if (life != null) {
+            life.refresh(animals);
+        }
     }
 
     /** Reports that something hurt or startled an animal. The attacker is null when the ecology does not know it. */
@@ -196,6 +221,9 @@ public final class HerdWorld {
                 order = Order.STAY;
             }
             animal.give(order);
+            if (life != null && needsEnabled) {
+                life.live(animal, now - animal.decidedAt, now);
+            }
         }
         animal.decidedAt = now;
         animal.dueAt = now + (animal.isAfraid(now) ? 10 + random.nextInt(10) : ticksUntilNextTurn(animal));

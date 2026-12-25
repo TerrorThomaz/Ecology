@@ -21,9 +21,11 @@ loom {
 }
 
 // Read when a benchmark run is configured: -Pbenchmark=soak or farms, -PbenchmarkSeed for another world,
+// -PbenchmarkDays for a longer soak,
 // and -PbenchmarkDir to keep runs apart.
 def benchmarkMode = providers.gradleProperty('benchmark').getOrElse('scale')
 def benchmarkDir = providers.gradleProperty('benchmarkDir').getOrElse('benchmark')
+def benchmarkDays = providers.gradleProperty('benchmarkDays').getOrElse('3')
 def benchmarkSeed = providers.gradleProperty('benchmarkSeed').getOrElse('4')
 
 fabricApi {
@@ -64,6 +66,7 @@ loom.runs {
         source sourceSets.gametest
         runDirectory = layout.buildDirectory.dir("run/${benchmarkDir}")
         property 'ecology.benchmark', benchmarkMode
+        property 'ecology.benchmark.days', benchmarkDays
     }
 }
 

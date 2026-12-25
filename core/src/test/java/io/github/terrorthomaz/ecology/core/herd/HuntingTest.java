@@ -182,6 +182,17 @@ class HuntingTest {
     }
 
     @Test
+    void aBadlyHurtWolfLeavesTheHuntToTheOthers() {
+        Meadow meadow = meadow(Species.SHEEP, 0.9F);
+        firstPrey(meadow);
+        HerdAnimal wolf = wolf(meadow);
+        assertNotNull(wolf.prey());
+        wolf.setWeak(true);
+        assertNull(wolf.prey());
+        assertTrue(meadow.sheep.stream().anyMatch(animal -> animal.species == Species.WOLF && animal.prey() != null));
+    }
+
+    @Test
     void aPackThatIsHitTooOftenGivesUp() {
         Meadow meadow = meadow(Species.COW, 0.7F);
         HerdAnimal prey = firstPrey(meadow);

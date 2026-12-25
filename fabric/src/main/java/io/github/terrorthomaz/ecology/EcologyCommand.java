@@ -6,6 +6,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.terrorthomaz.ecology.core.EcologySettings;
 import io.github.terrorthomaz.ecology.core.Feature;
 import io.github.terrorthomaz.ecology.core.Species;
+import io.github.terrorthomaz.ecology.core.herd.Populations;
 import io.github.terrorthomaz.ecology.herd.Herds;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -41,9 +42,20 @@ final class EcologyCommand {
         int groups = herds.worlds().stream().mapToInt(world -> world.herds().size()).sum();
         String load = String.format(Locale.ROOT, "%d animals in %d herd(s), %.2f ms per tick, %d waiting",
                 animals, groups, herds.averageMillis(), herds.lastReport().waiting());
+        String here = describePopulations(context.getSource());
         context.getSource().sendSuccess(() -> Component.literal(
-                "Ecology features: " + features + "\nSpecies: " + species + "\nNow: " + load), false);
+                "Ecology features: " + features + "\nSpecies: " + species + "\nNow: " + load + here), false);
         return 1;
+    }
+
+    private static String describePopulations(CommandSourceStack source) {
+        Populations populations = EcologyMod.herds().populations(source.getLevel());
+        if (populations == null) {
+            return "";
+        }
+        return "\nWild animals in this region: " + Stream.of(Species.values())
+                .map(animal -> animal.key() + " " + populations.count(animal, source.getPosition().x, source.getPosition().z))
+                .collect(Collectors.joining(", "));
     }
 
     private static int toggleWatch(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

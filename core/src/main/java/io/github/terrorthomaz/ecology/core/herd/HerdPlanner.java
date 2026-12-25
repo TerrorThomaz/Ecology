@@ -22,6 +22,10 @@ final class HerdPlanner {
     private static final int LONGER_TRIP = 600;
     private static final int SEARCH_CHOICES = 24;
     private static final double JOIN_DISTANCE = 64;
+    /** A wolf that lost its pack hears it howl from far away. */
+    private static final double HOWL_DISTANCE = 200;
+    /** One leg of a longer trip. */
+    private static final double LEG = 60;
     private static final double JOIN_ROUTE = 12;
     private static final int ENCLOSED_MEMORY = 600;
     /** A place from which an animal can reach fewer blocks than this counts as fenced in. */
@@ -34,10 +38,13 @@ final class HerdPlanner {
     private static final double JUMP = 3;
 
     private final Land land;
+    /** Null when populations are switched off. */
+    private final Populations populations;
     private final RandomGenerator random;
     private final RouteFinder routes;
 
-    HerdPlanner(Land land, RandomGenerator random) {
+    HerdPlanner(Land land, Populations populations, RandomGenerator random) {
+        this.populations = populations;
         this.land = land;
         this.random = random;
         this.routes = new RouteFinder(land);
@@ -202,7 +209,18 @@ final class HerdPlanner {
         return false;
     }
 
+    private static Spot towards(Herd herd, double x, double z) {
+        double part = Math.min(1, LEG / Math.max(1, Math.hypot(x - herd.x, z - herd.z)));
+        return new Spot(herd.x + part * (x - herd.x), herd.z + part * (z - herd.z));
+    }
+
+    /** Hungry wolves find their way to a region with more prey, also when nobody has that land loaded. */
     private boolean roam(Herd pack, Collection<HerdAnimal> animals, long now) {
+        Spot better = pack.hunger > Hunting.HUNGRY && populations != null
+                ? populations.betterHuntingGround(pack.x, pack.z) : null;
+        if (better != null && travel(pack, Activity.TRAVEL, towards(pack, better.x(), better.z()), animals, now)) {
+            return true;
+        }
         double angle = random.nextDouble(2 * Math.PI);
         double distance = random.nextDouble(30, 70);
         Spot spot = new Spot(pack.x + distance * Math.cos(angle), pack.z + distance * Math.sin(angle));
@@ -214,7 +232,12 @@ final class HerdPlanner {
      * so predators leave them alone. An open gate makes the difference.
      */
     private boolean isEnclosed(HerdAnimal animal, long now) {
-        if (animal.enclosedCheckedAt == Long.MIN_VALUE || now - animal.enclosedCheckedAt > ENCLOSED_MEMORY) {
+        return isEnclosed(animal, now, ENCLOSED_MEMORY);
+    }
+
+    /** The same, with a result that may be up to {@code memory} ticks old. */
+    boolean isEnclosed(HerdAnimal animal, long now, int memory) {
+        if (animal.enclosedCheckedAt == Long.MIN_VALUE || now - animal.enclosedCheckedAt > memory) {
             animal.enclosed = isUnderRoof(animal) || !routes.canLeave(animal.x, animal.z, FARM_SIZE);
             animal.enclosedCheckedAt = now;
         }
@@ -322,7 +345,7 @@ final class HerdPlanner {
 
     private boolean joinOthers(Herd herd, Collection<Herd> others, Collection<HerdAnimal> animals, long now) {
         Herd closest = null;
-        double closestDistance = JOIN_DISTANCE;
+        double closestDistance = herd.species.isPredator() ? HOWL_DISTANCE : JOIN_DISTANCE;
         for (Herd other : others) {
             double distance = Math.hypot(other.x - herd.x, other.z - herd.z);
             // The smaller herd walks. Equal herds let the older one wait, so they do not swap places.
@@ -335,7 +358,7 @@ final class HerdPlanner {
         if (closest == null) {
             return false;
         }
-        if (travel(herd, Activity.TRAVEL, new Spot(closest.x, closest.z), animals, now)) {
+        if (travel(herd, Activity.TRAVEL, towards(herd, closest.x, closest.z), animals, now)) {
             return true;
         }
         herd.noTripsUntil = now + AFTER_NO_ROUTE;

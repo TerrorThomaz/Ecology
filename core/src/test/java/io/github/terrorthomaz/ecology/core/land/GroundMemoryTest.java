@@ -67,6 +67,52 @@ class GroundMemoryTest {
     }
 
     @Test
+    void treesDieOfOldAgeAndThenFall() {
+        memory.planted(5, 65, 5, 0);
+        memory.grown(5, 5, 7);
+        assertEquals(List.of(), memory.recover(0, 0, GroundMemory.YOUNGEST_DEATH * DAY - 1));
+        long old = GroundMemory.OLDEST_DEATH * DAY;
+        assertEquals(List.of(new Due(Change.TREE_IS_OLD, 5, 65, 5)), memory.recover(0, 0, old));
+        assertEquals(7, new GroundMemory(memory.save()).logs(5, 5));
+        memory.died(5, 5, old);
+        assertEquals(List.of(), memory.recover(0, 0, old + DAY));
+        assertEquals(List.of(new Due(Change.TRUNK_FALLS, 5, 65, 5)), memory.recover(0, 0, old + 3 * DAY));
+    }
+
+    @Test
+    void animalsBesideATreeDoNotMakeItForgotten() {
+        memory.planted(5, 65, 5, 0);
+        memory.step(5, 64, 5, 0);
+        memory.grazed(5, 64, 5, 0);
+        assertTrue(memory.isSeedling(5, 65, 5));
+    }
+
+    @Test
+    void aForestStopsGrowing() {
+        // Four new trees a day, which is the most that one region gets.
+        int most = 0;
+        for (int day = 0; day < 200; day++) {
+            for (int i = 0; i < 4; i++) {
+                int spot = (day * 4 + i) * 37 % 256;
+                if (!memory.save().stream().anyMatch(saved -> saved.column() == spot)) {
+                    memory.planted(spot % 16, 65, spot / 16, day * DAY);
+                    memory.grown(spot % 16, spot / 16, 5);
+                }
+            }
+            for (Due due : memory.recover(0, 0, day * DAY)) {
+                if (due.change() == Change.TREE_IS_OLD) {
+                    memory.died(due.x(), due.z(), day * DAY);
+                } else {
+                    memory.forget(due.x(), due.z());
+                }
+            }
+            most = Math.max(most, memory.trees());
+        }
+        assertTrue(most > 80 && most <= 4 * (GroundMemory.OLDEST_DEATH + 4), "at most " + most + " trees at once");
+        assertTrue(memory.trees() < 150, memory.trees() + " trees after 200 days");
+    }
+
+    @Test
     void groundAtAnotherHeightIsNotTheSameGround() {
         walk(7, 0);
         assertEquals(Step.NOTHING, memory.step(-3, 70, 20, 0));

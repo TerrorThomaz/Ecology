@@ -43,7 +43,7 @@ public final class EcologyMod implements ModInitializer {
     @Override
     public void onInitialize() {
         settings = SettingsFiles.load(FabricLoader.getInstance().getConfigDir().resolve(MOD_ID), LOGGER::warn);
-        livingLand = settings.isEnabled(Feature.LIVING_LAND) ? new LivingLand() : null;
+        livingLand = settings.isEnabled(Feature.LIVING_LAND) ? new LivingLand(settings.isEnabled(Feature.TREE_DEATH)) : null;
         if (livingLand != null) {
             livingLand.register();
         }

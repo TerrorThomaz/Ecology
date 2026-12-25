@@ -2,6 +2,7 @@ package io.github.terrorthomaz.ecology.test;
 
 import io.github.terrorthomaz.ecology.EcologyMod;
 import io.github.terrorthomaz.ecology.land.LivingLand;
+import java.util.function.Consumer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -131,6 +132,82 @@ public final class LandGameTest {
             helper.assertBlockPresent(Blocks.OAK_PLANKS, young.offset(5, 0, 0));
             helper.succeed();
         });
+    }
+
+    @GameTest(maxTicks = 100, padding = APART)
+    public void aTreeOfTheLandDiesAndLeavesRoom(GameTestHelper helper) {
+        oldTree(helper, young -> {
+            // Leaves of a neighbour, and a tree nobody remembers planting.
+            BlockPos neighbour = young.offset(6, 0, 0);
+            growTree(helper, neighbour);
+            recover(helper, 41);
+            helper.assertBlockPresent(Blocks.OAK_LOG, young);
+            helper.assertBlockPresent(Blocks.AIR, young.above(5));
+            recover(helper, 45);
+            helper.assertBlockPresent(Blocks.AIR, young);
+            helper.assertBlockPresent(Blocks.AIR, young.above(4));
+            helper.assertBlockPresent(Blocks.OAK_LOG, neighbour);
+            helper.assertBlockPresent(Blocks.OAK_LEAVES, neighbour.above(5));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 100, padding = APART)
+    public void aTreeWithAHouseNextToItStays(GameTestHelper helper) {
+        oldTree(helper, young -> {
+            helper.setBlock(young.offset(4, 0, 4), Blocks.OAK_PLANKS);
+            assertStays(helper, young);
+        });
+    }
+
+    @GameTest(maxTicks = 100, padding = APART)
+    public void aTreeThatAPlayerWorkedOnStays(GameTestHelper helper) {
+        oldTree(helper, young -> {
+            helper.setBlock(young.offset(1, 0, 0), Blocks.OAK_LOG);
+            assertStays(helper, young);
+        });
+    }
+
+    @GameTest(maxTicks = 100, padding = APART)
+    public void aTreeFromAPlayersSaplingStays(GameTestHelper helper) {
+        meadow(helper);
+        growTree(helper, TRAIL.above());
+        // Gives the chunk something to remember, so that it is looked at.
+        walk(helper, 8, () -> assertStays(helper, TRAIL.above()));
+    }
+
+    private static void assertStays(GameTestHelper helper, BlockPos tree) {
+        recover(helper, 41);
+        recover(helper, 45);
+        recover(helper, 100);
+        helper.assertBlockPresent(Blocks.OAK_LOG, tree);
+        helper.assertBlockPresent(Blocks.OAK_LEAVES, tree.above(5));
+        helper.succeed();
+    }
+
+    /** Lets the land plant a tree and grows it at once. */
+    private static void oldTree(GameTestHelper helper, Consumer<BlockPos> then) {
+        meadow(helper);
+        tree(helper, false);
+        helper.runAfterDelay(2, () -> {
+            helper.assertTrue(seed(helper), "a tree should seed open land");
+            BlockPos young = findSapling(helper);
+            helper.setBlock(TRAIL.above(4), Blocks.AIR);
+            growTree(helper, young);
+            recover(helper, 0);
+            then.accept(young);
+        });
+    }
+
+    private static void growTree(GameTestHelper helper, BlockPos foot) {
+        for (int y = 0; y < 5; y++) {
+            helper.setBlock(foot.above(y), Blocks.OAK_LOG);
+        }
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                helper.setBlock(foot.offset(x, 5, z), Blocks.OAK_LEAVES.defaultBlockState());
+            }
+        }
     }
 
     private static LivingLand land() {

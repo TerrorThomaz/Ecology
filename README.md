@@ -17,7 +17,12 @@ rests and moves on together. One that gets too hungry or thirsty sets off by its
 a soft pull to follow. Cows stand in wide, loose herds. Pigs stay in small, close families and
 dig for roots. Wild wolves live in packs and hunt when they are hungry. One frightened animal alarms its
 herd: sheep bunch up and run, cows guard their calves, and pigs scatter or bite. Tamed, named and fenced-in
-animals are left alone. Populations that rise and fall come next, then living land, the server for friends and new species. Hunger and thirst do not hurt animals yet.
+animals are left alone.
+
+Well-fed wild animals have young when there is room, and hunger and thirst can kill them. The mod counts the
+wild animals per region of 256 by 256 blocks. A full region has fewer young, and wolves only have pups where
+there is enough prey. A region where nobody has been for a day or more catches up when someone returns.
+Living land comes next, then the server for friends and new species.
 
 ## Layout
 
@@ -42,7 +47,7 @@ You need Java 25. On Arch and CachyOS that is the `jdk25-openjdk` package.
 | `./gradlew :fabric:runClient` | Opens the game with the mod |
 | `./gradlew :fabric:runClientGameTest` | Opens the game, joins a test world and takes screenshots |
 | `./gradlew :fabric:runBenchmark` | Measures crowded and spread-out herds on a real server |
-| `./gradlew :fabric:runBenchmark -Pbenchmark=soak` | Follows sheep, cows, pigs and a wolf pack for three in-game days in a natural world |
+| `./gradlew :fabric:runBenchmark -Pbenchmark=soak` | Follows sheep, cows, pigs and a wolf pack for three in-game days in a natural world; add `-PbenchmarkDays=6` for longer |
 
 The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It also needs
 [Fabric API](https://modrinth.com/mod/fabric-api).
@@ -51,12 +56,15 @@ The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It 
 
 The first start creates these files in `config/ecology`. Changes apply after a restart.
 
-- `features.json` switches a whole feature off: `needs`, `herding`, `food_chain` or `living_land`.
+- `features.json` switches a whole feature off: `needs`, `herding`, `food_chain`, `populations` or
+  `living_land`. Set `owned_never_starve` to `false` to let named, leashed, saddled and fenced-in animals die of
+  hunger and thirst too.
 - `species/sheep.json`, `cow.json`, `pig.json` and `wolf.json` switch one animal off. With `wolf.json` off, wild wolves
   behave as in unmodded Minecraft.
 
 If a file has a mistake in it, the mod leaves the file alone, uses the defaults and says so in the
-log. In the game, `/ecology` shows what is on, how many animals and herds there are, and how much
+log. In the game, `/ecology` shows what is on, how many animals and herds there are, how many
+wild animals live in your region, and how much
 time the ecology takes per tick. `/ecology watch` keeps showing the needs of the animal you look at
 and what its herd is doing.
 

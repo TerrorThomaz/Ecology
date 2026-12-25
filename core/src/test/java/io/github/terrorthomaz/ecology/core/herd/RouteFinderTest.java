@@ -1,6 +1,7 @@
 package io.github.terrorthomaz.ecology.core.herd;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -39,6 +40,14 @@ class RouteFinderTest {
         assertNotNull(routes.find(0, 0, new Spot(20, 0), false, 3));
         // Nobody can jump up again.
         assertNull(routes.find(20, 0, new Spot(0, 0), false, 3));
+    }
+
+    @Test
+    void knowsAPitFromLowerLand() {
+        RouteFinder pit = on((x, z) -> x >= 10 && x < 16 && z >= 0 && z < 6 ? 61 : 64);
+        assertTrue(pit.isTrap(0, 0, pit.find(0, 0, new Spot(13, 3), false, 3)));
+        RouteFinder valley = on((x, z) -> x >= 10 ? 61 : 64);
+        assertFalse(valley.isTrap(0, 0, valley.find(0, 0, new Spot(20, 0), false, 3)));
     }
 
     @Test

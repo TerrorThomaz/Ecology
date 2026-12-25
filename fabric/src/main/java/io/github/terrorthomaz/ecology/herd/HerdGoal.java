@@ -23,6 +23,7 @@ final class HerdGoal extends Goal {
     private final PathfinderMob mob;
     private final HerdAnimal animal;
     private final Herds herds;
+    private final LeaveWaterGoal leavingWater;
     private final Goal eating;
     private final Goal fighting;
     /** The one that is busy with the current order, or null for a walk. */
@@ -30,7 +31,8 @@ final class HerdGoal extends Goal {
 
     private int seenOrder;
 
-    HerdGoal(PathfinderMob mob, HerdAnimal animal, Herds herds) {
+    HerdGoal(PathfinderMob mob, HerdAnimal animal, Herds herds, LeaveWaterGoal leavingWater) {
+        this.leavingWater = leavingWater;
         this.mob = mob;
         this.animal = animal;
         this.herds = herds;
@@ -48,7 +50,7 @@ final class HerdGoal extends Goal {
     public boolean canUse() {
         return animal.orderNumber() != seenOrder
                 && animal.order().kind() != Order.Kind.STAY
-                && !LeaveWaterGoal.isNeeded(mob, animal)
+                && !leavingWater.isNeeded()
                 && !mob.isLeashed()
                 && !mob.isVehicle()
                 && !mob.isPassenger();
@@ -138,7 +140,7 @@ final class HerdGoal extends Goal {
         if (action != null) {
             return action.canContinueToUse();
         }
-        return animal.orderNumber() == seenOrder && !LeaveWaterGoal.isNeeded(mob, animal) && !mob.getNavigation().isDone();
+        return animal.orderNumber() == seenOrder && !leavingWater.isNeeded() && !mob.getNavigation().isDone();
     }
 
     @Override

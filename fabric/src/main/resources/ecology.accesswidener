@@ -5,3 +5,4 @@ accessible field net/minecraft/world/entity/Mob targetSelector Lnet/minecraft/wo
 
 # Lets a wolf look for a way into a barn that is farther away than it would normally look.
 accessible method net/minecraft/world/entity/ai/navigation/PathNavigation createPath (Ljava/util/Set;IZIF)Lnet/minecraft/world/level/pathfinder/Path;
+accessible method net/minecraft/world/entity/animal/wolf/Wolf getSoundSet ()Lnet/minecraft/world/entity/animal/wolf/WolfSoundVariant$WolfSoundSet;

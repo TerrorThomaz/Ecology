@@ -12,9 +12,6 @@ import java.util.random.RandomGenerator;
  * but their owner decides about breeding, and they do not count as wildlife.
  */
 final class LifeCycle {
-    /** An animal at its limit loses one health point per this many ticks, so a sheep lasts a day. */
-    static final int HURTS_EVERY = 3_000;
-    private static final int RECOVERS_EVERY = 3_000;
     private static final float WELL_FED = 0.5F;
     /** Changes that happened while nobody was there are only made out of sight. */
     private static final double OUT_OF_SIGHT = 48;
@@ -70,23 +67,9 @@ final class LifeCycle {
     }
 
     private void feelNeeds(HerdAnimal animal, long elapsed) {
-        Needs needs = animal.needs;
-        if (needs.hunger() >= 1 || needs.thirst() >= 1) {
-            animal.recovering = 0;
-            animal.suffering += elapsed;
-            if (animal.suffering >= HURTS_EVERY) {
-                animal.suffering = 0;
-                tell(needs.thirst() >= 1 ? LifeEvent.Kind.THIRST : LifeEvent.Kind.HUNGER, animal);
-            }
-            return;
-        }
-        animal.suffering = 0;
-        if (needs.hunger() < WELL_FED && needs.thirst() < WELL_FED) {
-            animal.recovering += elapsed;
-            if (animal.recovering >= RECOVERS_EVERY) {
-                animal.recovering = 0;
-                tell(LifeEvent.Kind.RECOVERY, animal);
-            }
+        LifeEvent.Kind kind = animal.clock.pass(animal.needs, elapsed);
+        if (kind != null) {
+            tell(kind, animal);
         }
     }
 

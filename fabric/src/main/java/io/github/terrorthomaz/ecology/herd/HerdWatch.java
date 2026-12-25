@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.phys.Vec3;
 
 /** Shows players who ask for it what the animal they look at needs and what its herd is doing. */
@@ -58,9 +59,9 @@ public final class HerdWatch {
         HerdWorld world = herds.world(player.level());
         HerdAnimal best = null;
         double bestAim = AIM;
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
         if (world != null) {
-            Vec3 eye = player.getEyePosition();
-            Vec3 look = player.getLookAngle();
             for (HerdAnimal animal : world.animals()) {
                 Vec3 to = new Vec3(animal.x() - eye.x, animal.y() + 0.7 - eye.y, animal.z() - eye.z);
                 double distance = to.length();
@@ -71,8 +72,21 @@ public final class HerdWatch {
                 }
             }
         }
+        Wolf dog = null;
+        for (Wolf wolf : herds.pets().all()) {
+            Vec3 to = wolf.position().add(0, 0.7, 0).subtract(eye);
+            double aim = to.dot(look) / Math.max(to.length(), 0.01);
+            if (wolf.level() == player.level() && to.length() < DISTANCE && aim > bestAim) {
+                dog = wolf;
+                bestAim = aim;
+            }
+        }
+        if (dog != null) {
+            Needs needs = herds.pets().find(dog).needs();
+            return String.format(Locale.ROOT, "dog | hungry %.0f%%, thirsty %.0f%%", 100 * needs.hunger(), 100 * needs.thirst());
+        }
         if (best == null) {
-            return "Look at a sheep, cow, pig or wild wolf";
+            return "Look at a sheep, cow, pig or wolf";
         }
         Needs needs = best.needs();
         Herd herd = best.herd();

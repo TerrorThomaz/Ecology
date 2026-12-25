@@ -10,6 +10,8 @@ public enum Feature {
     FOOD_CHAIN("food_chain"),
     /** Young, death by hunger and thirst, and counts per region. Works only together with needs. */
     POPULATIONS("populations"),
+    /** Tamed wolves getting hungry and thirsty. Works only together with needs. */
+    PET_NEEDS("pet_needs"),
     /** Animals and plants changing the land. */
     LIVING_LAND("living_land");
 

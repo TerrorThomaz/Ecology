@@ -1,9 +1,13 @@
 package io.github.terrorthomaz.ecology.herd;
 
 import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
+import io.github.terrorthomaz.ecology.core.herd.HerdWorld;
+import io.github.terrorthomaz.ecology.core.herd.Spot;
 import java.util.EnumSet;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.Level;
@@ -17,38 +21,83 @@ import net.minecraft.world.level.pathfinder.Path;
 final class LeaveWaterGoal extends Goal {
     private static final int DISTANCE = 12;
     private static final int RETRY_TICKS = 40;
+    /** Long enough to swim across a wide river. */
+    private static final int LONGEST_SWIM = 600;
+    private static final int LEG = 8;
 
     private final PathfinderMob mob;
     private final HerdAnimal animal;
     private final Herds herds;
     private int retryAt;
+    /** When it last stood on land. */
+    private int dryAt;
+    /** What is left of a longer way out, or null when the shore is close. */
+    private List<Spot> way;
     private Path path;
 
     LeaveWaterGoal(PathfinderMob mob, HerdAnimal animal, Herds herds) {
         this.mob = mob;
         this.animal = animal;
         this.herds = herds;
+        this.dryAt = mob.tickCount;
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
-    static boolean isNeeded(PathfinderMob mob, HerdAnimal animal) {
-        return mob.isInWater() && !animal.isDrinking() && !animal.isUnderway();
+    boolean isNeeded() {
+        if (!mob.isInWater()) {
+            if (mob.onGround()) {
+                dryAt = mob.tickCount;
+            }
+            return false;
+        }
+        // Whatever it was up to, by now it is stuck.
+        return mob.tickCount - dryAt > LONGEST_SWIM || !animal.isDrinking() && !animal.isUnderway();
     }
 
     @Override
     public boolean canUse() {
-        if (mob.tickCount < retryAt || mob.isVehicle() || mob.isPassenger() || !isNeeded(mob, animal)) {
+        if (mob.tickCount < retryAt || mob.isVehicle() || mob.isPassenger() || !isNeeded()) {
             return false;
         }
         retryAt = mob.tickCount + RETRY_TICKS;
         long started = System.nanoTime();
+        HerdWorld world = herds.world((ServerLevel) mob.level());
+        way = null;
         BlockPos shore = closestShore();
-        path = shore == null ? null : mob.getNavigation().createPath(shore, 0);
-        if (path != null && entersStream(path)) {
+        path = shore == null || !world.isRoomy(shore.getX(), shore.getZ()) ? null : mob.getNavigation().createPath(shore, 0);
+        if (path != null && (!path.canReach() || entersStream(path))) {
             path = null;
+        }
+        if (path == null) {
+            way = world.wayOut(mob.getX(), mob.getZ(), mob.level().getServer().getTickCount());
+            nextLeg();
+        }
+        if (path == null) {
+            // Nothing found, so the herd may have a better idea for a while.
+            dryAt = mob.tickCount;
         }
         herds.charge(System.nanoTime() - started);
         return path != null;
+    }
+
+    /** Minecraft only finds short ways by itself, so a long one is done in parts. */
+    private void nextLeg() {
+        path = null;
+        if (way == null) {
+            return;
+        }
+        int closest = 0;
+        for (int i = 1; i < way.size(); i++) {
+            if (way.get(i).distanceTo(mob.getX(), mob.getZ()) < way.get(closest).distanceTo(mob.getX(), mob.getZ())) {
+                closest = i;
+            }
+        }
+        if (closest == way.size() - 1) {
+            way = null;
+            return;
+        }
+        Spot end = way.get(Math.min(closest + LEG, way.size() - 1));
+        path = mob.getNavigation().createPath(BlockPos.containing(end.x(), end.y(), end.z()), 0);
     }
 
     /**
@@ -109,6 +158,12 @@ final class LeaveWaterGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
+        if (way != null && mob.getNavigation().isDone()) {
+            nextLeg();
+            if (path != null) {
+                mob.getNavigation().moveTo(path, 1.0);
+            }
+        }
         return !mob.getNavigation().isDone();
     }
 

@@ -315,12 +315,39 @@ public final class HerdGameTest {
         helper.succeedWhen(() -> helper.assertTrue(EcologyMod.herds().find(sheep).needs().hunger() < 0.6F, "it should graze"));
     }
 
+    @GameTest(maxTicks = 4_000, padding = APART)
+    public void aTamedWolfNeedsFoodAndWater(GameTestHelper helper) {
+        pen(helper);
+        Wolf hungry = helper.spawn(EntityTypes.WOLF, new BlockPos(2, 1, 2));
+        Wolf cared = helper.spawn(EntityTypes.WOLF, new BlockPos(5, 1, 5));
+        for (Wolf wolf : List.of(hungry, cared)) {
+            wolf.setTame(true, true);
+            EcologyMod.herds().setNeeds(wolf, new Needs(1, 1, 0));
+        }
+        BlockPos at = helper.absolutePos(new BlockPos(4, 1, 4));
+        ServerPlayer player = TestPlayer.join(helper.getLevel(), "owner", at.getX(), at.getY(), at.getZ());
+        player.setGameMode(GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BEEF, 3));
+        use(helper, player, cared);
+        use(helper, player, cared);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+        use(helper, player, cared);
+        helper.assertTrue(player.getMainHandItem().is(Items.BUCKET), "the bucket should be empty");
+        player.connection.onDisconnect(new DisconnectionDetails(Component.literal("done")));
+        Needs needs = EcologyMod.herds().pets().find(cared).needs();
+        helper.assertTrue(needs.hunger() < 0.1F && needs.thirst() < 0.1F, "it should be satisfied: " + needs);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(hungry.getHealth() < hungry.getMaxHealth(), "hunger should hurt the forgotten one");
+            helper.assertTrue(cared.getHealth() >= cared.getMaxHealth(), "the other should be fine");
+        });
+    }
+
     /** What the server does for a right click. */
-    private static void use(GameTestHelper helper, Player player, Sheep sheep) {
+    private static void use(GameTestHelper helper, Player player, Animal animal) {
         InteractionResult result = UseEntityCallback.EVENT.invoker()
-                .interact(player, helper.getLevel(), InteractionHand.MAIN_HAND, sheep, null);
+                .interact(player, helper.getLevel(), InteractionHand.MAIN_HAND, animal, null);
         if (result == InteractionResult.PASS) {
-            sheep.mobInteract(player, InteractionHand.MAIN_HAND);
+            animal.mobInteract(player, InteractionHand.MAIN_HAND);
         }
     }
 

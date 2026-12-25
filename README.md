@@ -32,7 +32,7 @@ eight sheep, cows or pigs healthy in a test of six in-game days. Without water t
 Kept animals only have young when a player feeds them, and they do not count as wildlife.
 
 The land reacts to the animals. Routes that herds use often wear down to bare trails, later herds stay on a trail
-they meet, and an unused one grows over again after one to two weeks. Grazed ground gets its grass back after two
+they meet, and an unused one grows over again after six to nine in-game days. Grazed ground gets its grass back after two
 days of rest, and dung makes new grass sprout. Grown trees drop a seed now and then, up to four a day per region of 256 by
 256 blocks, and sheep and cows eat the young trees they come across. Trails and young trees keep away from anything
 that players or villagers have built, and only Minecraft's own blocks are used, so a world stays whole without the mod.

@@ -32,7 +32,7 @@ final class LeaveWaterGoal extends Goal {
     }
 
     static boolean isNeeded(PathfinderMob mob, HerdAnimal animal) {
-        return mob.isInWater() && !animal.isDrinking();
+        return mob.isInWater() && !animal.isDrinking() && !animal.isUnderway();
     }
 
     @Override

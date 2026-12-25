@@ -12,6 +12,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
@@ -160,6 +161,8 @@ final class LevelLand implements Land {
                     || level.getBlockState(feet.below()).is(Blocks.GRASS_BLOCK);
             // Pigs dig up roots wherever the ground is soft.
             case PIG -> level.getBlockState(feet.below()).is(BlockTags.SUBSTRATE_OVERWORLD);
+            // Wolves eat what they hunt.
+            case WOLF -> false;
         };
     }
 
@@ -189,9 +192,26 @@ final class LevelLand implements Land {
         if (ground.is(Blocks.MAGMA_BLOCK) || ground.is(Blocks.CACTUS) || ground.is(BlockTags.CAMPFIRES)) {
             return Double.NaN;
         }
-        // Fences and walls are one and a half blocks high here, which makes them too high to step on.
+        // On a slope an animal could step over a fence from the higher side, but someone put it there for a reason.
+        if (isFence(ground)) {
+            return Double.NaN;
+        }
+        double height = column.getY();
         VoxelShape shape = ground.getCollisionShape(level, column);
-        return column.getY() + (shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y));
+        height += shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y);
+        // The search for the ground looks through leaves, but a hedge is as good as a wall.
+        for (int i = 0; i < 2; i++) {
+            if (level.getBlockState(column.move(Direction.UP)).is(BlockTags.LEAVES)) {
+                return Double.NaN;
+            }
+        }
+        return height;
+    }
+
+    /** Whether this is a fence, a wall or a closed gate. */
+    static boolean isFence(BlockState block) {
+        boolean openGate = block.getBlock() instanceof FenceGateBlock && block.getValue(FenceGateBlock.OPEN);
+        return !openGate && (block.is(BlockTags.FENCES) || block.is(BlockTags.WALLS) || block.is(BlockTags.FENCE_GATES));
     }
 
     @Override

@@ -14,7 +14,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -109,6 +111,88 @@ public final class HerdGameTest {
         helper.runAfterDelay(15, () -> {
             helper.assertTrue(run(helper, "execute as @e[type=sheep,distance=..4,limit=1] if data entity @s "
                     + needs + ".thirst"), "thirst should be saved");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 700, padding = APART)
+    public void hungryWolfLeavesFencedSheepAlone(GameTestHelper helper) {
+        pen(helper);
+        summon(helper, "wolf", 0.9F, 0);
+        Sheep sheep = helper.spawn(EntityTypes.SHEEP, new BlockPos(2, 1, 2));
+        helper.runAfterDelay(600, () -> {
+            helper.assertTrue(sheep.isAlive() && sheep.getHealth() >= sheep.getMaxHealth(), "the sheep should be unharmed");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 100, padding = APART)
+    public void aKillFeedsTheWolf(GameTestHelper helper) {
+        pen(helper);
+        HerdAnimal wolf = summon(helper, "wolf", 0.9F, 0);
+        Wolf mob = helper.getLevel().getEntitiesOfClass(Wolf.class, AABB.ofSize(at(helper), 4, 4, 4)).getFirst();
+        Sheep sheep = helper.spawn(EntityTypes.SHEEP, new BlockPos(2, 1, 2));
+        helper.runAfterDelay(15, () -> {
+            sheep.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(mob), 100);
+            helper.assertTrue(wolf.needs().hunger() < 0.1F, "the wolf should be full, hunger: " + wolf.needs().hunger());
+            helper.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 200, padding = APART)
+    public void oneHurtCowAlarmsTheOther(GameTestHelper helper) {
+        pen(helper);
+        Cow first = helper.spawn(EntityTypes.COW, new BlockPos(2, 1, 2));
+        Cow second = helper.spawn(EntityTypes.COW, new BlockPos(5, 1, 5));
+        Wolf wolf = helper.spawn(EntityTypes.WOLF, new BlockPos(2, 1, 5));
+        helper.runAfterDelay(15, () -> {
+            first.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(wolf), 1);
+            helper.succeedWhen(() -> helper.assertTrue(EcologyMod.herds().find(second).isAfraid(
+                    helper.getLevel().getServer().getTickCount()), "the second cow should be afraid"));
+        });
+    }
+
+    @GameTest(maxTicks = 300, padding = APART)
+    public void cowDefendsItsCalf(GameTestHelper helper) {
+        pen(helper);
+        Cow cow = helper.spawn(EntityTypes.COW, new BlockPos(2, 1, 2));
+        Cow calf = helper.spawn(EntityTypes.COW, new BlockPos(2, 1, 3));
+        calf.setBaby(true);
+        Wolf wolf = helper.spawn(EntityTypes.WOLF, new BlockPos(4, 1, 3));
+        helper.runAfterDelay(30, () -> {
+            calf.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(wolf), 0.5F);
+            helper.succeedWhen(() -> helper.assertTrue(wolf.getHealth() < wolf.getMaxHealth(), "the cow should hit the wolf"));
+        });
+    }
+
+    @GameTest(maxTicks = 200, padding = APART)
+    public void cowSurvivesTheDeathOfItsEnemy(GameTestHelper helper) {
+        pen(helper);
+        Cow cow = helper.spawn(EntityTypes.COW, new BlockPos(2, 1, 2));
+        helper.spawn(EntityTypes.COW, new BlockPos(2, 1, 3)).setBaby(true);
+        Wolf wolf = helper.spawn(EntityTypes.WOLF, new BlockPos(3, 1, 3));
+        helper.runAfterDelay(30, () -> {
+            var sources = helper.getLevel().damageSources();
+            cow.hurtServer(helper.getLevel(), sources.mobAttack(wolf), 0.5F);
+            // The order to charge is given within a few ticks, while the wolf falls over.
+            helper.runAfterDelay(2, () -> wolf.hurtServer(helper.getLevel(), sources.genericKill(), 1_000));
+        });
+        helper.runAfterDelay(150, () -> {
+            helper.assertTrue(cow.isAlive(), "the cow should be alive");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 100, padding = APART)
+    public void aTamedWolfIsNoLongerWild(GameTestHelper helper) {
+        pen(helper);
+        Wolf wolf = helper.spawn(EntityTypes.WOLF, new BlockPos(3, 1, 3));
+        helper.assertTrue(EcologyMod.herds().find(wolf) != null, "the herd rules should control a wild wolf");
+        wolf.setTame(true, true);
+        helper.runAfterDelay(15, () -> {
+            helper.assertTrue(EcologyMod.herds().find(wolf) == null, "a tamed wolf belongs to its owner");
+            helper.assertTrue(wolf.getGoalSelector().getAvailableGoals().stream()
+                    .anyMatch(goal -> goal.getGoal() instanceof RandomStrollGoal), "a tamed wolf should wander again");
             helper.succeed();
         });
     }

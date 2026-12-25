@@ -61,12 +61,7 @@ final class RouteFinder {
     List<Spot> find(double fromX, double fromZ, Spot goal, boolean toWater, double deepestDrop) {
         int startX = (int) Math.floor(fromX);
         int startZ = (int) Math.floor(fromZ);
-        originX = startX - REACH;
-        originZ = startZ - REACH;
-        Arrays.fill(kinds, UNKNOWN);
-        Arrays.fill(costs, Float.MAX_VALUE);
-        Arrays.fill(done, false);
-        heapSize = 0;
+        prepare(startX, startZ);
 
         int goalX = (int) Math.floor(goal.x());
         int goalZ = (int) Math.floor(goal.z());
@@ -121,6 +116,48 @@ final class RouteFinder {
             }
         }
         return poorShore < 0 ? null : trace(poorShore);
+    }
+
+    /** Whether an animal can walk to at least this many columns, which it cannot inside a fence. */
+    boolean canLeave(double fromX, double fromZ, int columns) {
+        int startX = (int) Math.floor(fromX);
+        int startZ = (int) Math.floor(fromZ);
+        prepare(startX, startZ);
+        int start = index(startX, startZ);
+        if (look(start) == BLOCKED) {
+            return false;
+        }
+        int found = 0;
+        done[start] = true;
+        push(start, 0);
+        while (heapSize > 0) {
+            int here = pop();
+            if (++found >= columns) {
+                return true;
+            }
+            int column = here % SIZE;
+            int row = here / SIZE;
+            if (column == 0 || row == 0 || column == SIZE - 1 || row == SIZE - 1) {
+                continue;
+            }
+            for (int i = 0; i < 4; i++) {
+                int next = here + DX[i] + DZ[i] * SIZE;
+                if (!done[next] && canStep(here, next, 1)) {
+                    done[next] = true;
+                    push(next, found);
+                }
+            }
+        }
+        return false;
+    }
+
+    private void prepare(int startX, int startZ) {
+        originX = startX - REACH;
+        originZ = startZ - REACH;
+        Arrays.fill(kinds, UNKNOWN);
+        Arrays.fill(costs, Float.MAX_VALUE);
+        Arrays.fill(done, false);
+        heapSize = 0;
     }
 
     private static int clampedIndex(int column, int row) {

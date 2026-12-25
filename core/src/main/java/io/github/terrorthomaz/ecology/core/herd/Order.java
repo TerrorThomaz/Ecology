@@ -7,11 +7,15 @@ public record Order(Kind kind, double x, double y, double z, double speed) {
         /** Walk towards x, z. */
         WALK,
         /** Eat the food underfoot. */
-        EAT
+        EAT,
+        /** Attack the animal that is a threat. */
+        FIGHT
     }
 
     public static final Order STAY = new Order(Kind.STAY, 0, 0, 0, 0);
     public static final Order EAT = new Order(Kind.EAT, 0, 0, 0, 0);
+
+    public static final Order FIGHT = new Order(Kind.FIGHT, 0, 0, 0, 0);
 
     /** Go roughly this way. */
     public static Order walk(double x, double z, double speed) {

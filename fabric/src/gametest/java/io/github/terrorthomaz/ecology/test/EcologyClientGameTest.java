@@ -28,6 +28,17 @@ public final class EcologyClientGameTest implements FabricClientGameTest {
             context.runOnClient(client -> client.player.connection.sendCommand("ecology watch"));
             context.waitTicks(30);
             context.takeScreenshot("herd-later");
+            // A hungry pack arrives. The pictures should show the herds running from it.
+            for (int i = 0; i < 4; i++) {
+                world.getServer().runCommand("execute at @e[type=sheep,limit=1] run summon minecraft:wolf ~" + (14 + i % 2 * 2) + " ~1 ~"
+                        + i / 2 * 2 + " {\"fabric:attachments\":{\"ecology:needs\":{hunger:0.9f,thirst:0f,tiredness:0f}}}");
+            }
+            for (int i = 0; i < 8; i++) {
+                context.waitTicks(40);
+                world.getServer().runCommand("execute as @a at @e[type=wolf,limit=1] positioned ~-9 ~7 ~-9 run tp @s ~ ~ ~ facing entity @e[type=wolf,limit=1,sort=nearest]");
+                context.waitTicks(5);
+                context.takeScreenshot("hunt-" + i);
+            }
         }
     }
 }

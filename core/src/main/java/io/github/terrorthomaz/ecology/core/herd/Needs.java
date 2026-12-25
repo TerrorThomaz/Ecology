@@ -6,7 +6,6 @@ public record Needs(float hunger, float thirst, float tiredness) {
     public static final Needs START = new Needs(0.3F, 0.2F, 0.2F);
 
     // Ticks from satisfied to urgent. A Minecraft day is 24,000 ticks.
-    private static final float HUNGRY_AFTER = 12_000;
     private static final float THIRSTY_AFTER = 16_000;
     private static final float TIRED_AFTER = 18_000;
     private static final float RESTED_AFTER = 8_000;
@@ -19,17 +18,22 @@ public record Needs(float hunger, float thirst, float tiredness) {
         tiredness = clamp(tiredness);
     }
 
-    public Needs after(long ticks, boolean resting) {
+    public Needs after(long ticks, boolean resting, float hungryAfter) {
         // A resting body uses less.
         float effort = resting ? 0.5F : 1;
         return new Needs(
-                hunger + effort * ticks / HUNGRY_AFTER,
+                hunger + effort * ticks / hungryAfter,
                 thirst + effort * ticks / THIRSTY_AFTER,
                 tiredness + (resting ? -ticks / RESTED_AFTER : ticks / TIRED_AFTER));
     }
 
     public Needs afterMeal() {
         return new Needs(hunger - MEAL, thirst, tiredness);
+    }
+
+    /** Meat fills much more than a mouthful of grass. */
+    Needs afterMeat(float amount) {
+        return new Needs(hunger - amount, thirst, tiredness);
     }
 
     public Needs afterDrink() {

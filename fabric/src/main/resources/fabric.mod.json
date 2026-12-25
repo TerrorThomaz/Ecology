@@ -13,6 +13,7 @@
     "main": ["io.github.terrorthomaz.ecology.EcologyMod"],
     "client": ["io.github.terrorthomaz.ecology.client.EcologyClient"]
   },
+  "accessWidener": "ecology.accesswidener",
   "depends": {
     "fabricloader": ">=${loader_version}",
     "minecraft": "${minecraft_version}",

@@ -23,6 +23,9 @@ final class HerdPlanner {
     private static final int SEARCH_CHOICES = 24;
     private static final double JOIN_DISTANCE = 64;
     private static final double JOIN_ROUTE = 12;
+    private static final int ENCLOSED_MEMORY = 600;
+    /** A place from which an animal can reach fewer blocks than this counts as fenced in. */
+    private static final int FARM_SIZE = 1_500;
     /** An animal that lacks something this badly no longer waits for its herd. */
     private static final float OWN_WAY = 0.8F;
     private static final int BETWEEN_OWN_TRIPS = 200;
@@ -48,6 +51,11 @@ final class HerdPlanner {
             }
         }
 
+        if (herd.activity == Activity.HUNT && !Hunting.isOver(herd, now)) {
+            herd.planAgainAt = now + 20;
+            return;
+        }
+
         if (herd.grazingSince == 0) {
             herd.grazingSince = now;
         }
@@ -56,6 +64,25 @@ final class HerdPlanner {
             return;
         }
         if (mayTravel && herd.size < Habits.of(herd.species).joinBelow() && joinOthers(herd, others, animals, now)) {
+            return;
+        }
+        if (herd.species.isPredator()) {
+            Herd near = Hunting.closestPreyHerd(herd, others);
+            if (near != null) {
+                herd.huntingGround = new Spot(near.x, near.z);
+            }
+            if (herd.hunger > Hunting.HUNGRY && now >= herd.noHuntUntil && hunt(herd, others, animals, now)) {
+                return;
+            }
+            // A hungry pack that finds nothing here looks elsewhere, also at night.
+            boolean wantsToMove = herd.hunger > Hunting.HUNGRY && now >= herd.noHuntUntil - AFTER_NO_ROUTE
+                    || now - herd.grazingSince > SAME_FIELD_TIME && !land.isNight();
+            if (mayTravel && wantsToMove && roam(herd, animals, now)) {
+                herd.grazingSince = now;
+                return;
+            }
+            boolean lazy = herd.tiredness > 0.8F || land.isNight() || random.nextInt(3) == 0;
+            settle(herd, lazy ? Activity.REST : Activity.GRAZE, now, 300 + random.nextInt(300));
             return;
         }
         // A herd that is still hungry at nightfall looks for food first.
@@ -139,6 +166,61 @@ final class HerdPlanner {
         return false;
     }
 
+    /** Closes in on a herd, or attacks when the pack is near enough. */
+    private boolean hunt(Herd pack, Collection<Herd> others, Collection<HerdAnimal> animals, long now) {
+        Herd target = Hunting.closestPreyHerd(pack, others);
+        if (target == null) {
+            // Back to where there was prey before, and otherwise anywhere.
+            Spot ground = pack.huntingGround;
+            pack.huntingGround = null;
+            if (ground != null && travel(pack, Activity.TRAVEL, ground, animals, now)) {
+                return true;
+            }
+            pack.noHuntUntil = now + AFTER_NO_ROUTE;
+            return false;
+        }
+        List<HerdAnimal> choices = animals.stream()
+                .filter(animal -> !animal.species.isPredator() && animal.mayBeHunted && animal.herd != null
+                        && Math.hypot(animal.x - pack.x, animal.z - pack.z) < Hunting.ATTACK_FROM
+                        && Math.abs(animal.y - pack.y) < 8)
+                .sorted(Comparator.comparingDouble(animal -> Hunting.difficulty(pack, animal)))
+                .limit(4).toList();
+        for (HerdAnimal prey : choices) {
+            if (!isEnclosed(prey, now)) {
+                Hunting.start(pack, prey, now);
+                return true;
+            }
+        }
+        // A farm from here on is no reason to keep trying, and the same goes for a herd out of reach.
+        HerdAnimal closest = animals.stream().filter(animal -> animal.herd == target && animal.mayBeHunted)
+                .min(Comparator.comparingDouble(animal -> Math.hypot(animal.x - pack.x, animal.z - pack.z))).orElse(null);
+        if (choices.isEmpty() && closest != null && !isEnclosed(closest, now)
+                && travel(pack, Activity.TRAVEL, new Spot(closest.x, closest.z), animals, now)) {
+            return true;
+        }
+        pack.noHuntUntil = now + 2 * AFTER_NO_ROUTE;
+        return false;
+    }
+
+    private boolean roam(Herd pack, Collection<HerdAnimal> animals, long now) {
+        double angle = random.nextDouble(2 * Math.PI);
+        double distance = random.nextDouble(30, 70);
+        Spot spot = new Spot(pack.x + distance * Math.cos(angle), pack.z + distance * Math.sin(angle));
+        return travel(pack, Activity.TRAVEL, spot, animals, now);
+    }
+
+    /**
+     * Whether an animal is behind a fence or under a roof. Such animals are probably someone's farm,
+     * so predators leave them alone. An open gate makes the difference.
+     */
+    private boolean isEnclosed(HerdAnimal animal, long now) {
+        if (animal.enclosedCheckedAt == Long.MIN_VALUE || now - animal.enclosedCheckedAt > ENCLOSED_MEMORY) {
+            animal.enclosed = isUnderRoof(animal) || !routes.canLeave(animal.x, animal.z, FARM_SIZE);
+            animal.enclosedCheckedAt = now;
+        }
+        return animal.enclosed;
+    }
+
     /** Water collects in the valleys, so a herd that knows of none heads for the lowest land around. */
     private Spot lowestAround(double x, double y, double z) {
         Spot lowest = null;
@@ -181,7 +263,7 @@ final class HerdPlanner {
             return;
         }
         boolean thirsty = animal.needs.thirst() > OWN_WAY && animal.needs.thirst() >= animal.needs.hunger();
-        boolean hungry = animal.needs.hunger() > OWN_WAY && !thirsty;
+        boolean hungry = animal.needs.hunger() > OWN_WAY && !thirsty && !animal.species.isPredator();
         // The herd is already on its way, and this animal can get there with the others.
         boolean helped = thirsty && herd.activity == Activity.DRINK
                 && (herd.route == null || Steering.distanceToRoute(animal, herd.route) < JOIN_ROUTE);

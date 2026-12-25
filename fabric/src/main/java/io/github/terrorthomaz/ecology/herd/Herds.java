@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -23,7 +24,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.goal.EatBlockGoal;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
@@ -31,6 +35,7 @@ import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 
 /** Connects real animals to the herd rules in the core. */
 public final class Herds {
@@ -63,6 +68,17 @@ public final class Herds {
     public void register() {
         ServerEntityEvents.ENTITY_LOAD.register(this::add);
         ServerEntityEvents.ENTITY_UNLOAD.register(this::remove);
+        ServerLivingEntityEvents.AFTER_DAMAGE.register(
+                (victim, source, dealt, taken, blocked) -> hurt(victim, source));
+        ServerLivingEntityEvents.AFTER_DEATH.register((victim, source) -> {
+            // The first hit can also be the last.
+            hurt(victim, source);
+            died(victim, source);
+            // Minecraft keeps the body for a moment, but the others are done with it.
+            if (victim.level() instanceof ServerLevel level) {
+                remove(victim, level);
+            }
+        });
         ServerTickEvents.END_SERVER_TICK.register(this::tick);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> levels.clear());
     }
@@ -92,6 +108,11 @@ public final class Herds {
         return herds == null ? null : herds.animals.get(entity);
     }
 
+    /** Changes what an animal lacks, for tests. */
+    public void setNeeds(Entity entity, Needs needs) {
+        find(entity).setNeeds(needs);
+    }
+
     void charge(long nanos) {
         scheduler.charge(nanos);
     }
@@ -101,6 +122,7 @@ public final class Herds {
             case Sheep sheep -> Species.SHEEP;
             case Cow cow -> Species.COW;
             case Pig pig -> Species.PIG;
+            case Wolf wolf when !wolf.isTame() -> Species.WOLF;
             default -> null;
         };
     }
@@ -108,6 +130,10 @@ public final class Herds {
     private void add(Entity entity, ServerLevel level) {
         Species species = speciesOf(entity);
         if (species == null || !settings.isEnabled(Feature.HERDING, species)) {
+            return;
+        }
+        // Without hunger wolves have no reason to hunt, so then they stay as Minecraft made them.
+        if (species.isPredator() && !(settings.isEnabled(Feature.FOOD_CHAIN, species) && settings.isEnabled(Feature.NEEDS))) {
             return;
         }
         PathfinderMob mob = (PathfinderMob) entity;
@@ -126,6 +152,39 @@ public final class Herds {
                 goal instanceof RandomStrollGoal || goal instanceof HerdGoal || goal instanceof LeaveWaterGoal || goal instanceof EatBlockGoal);
         mob.getGoalSelector().addGoal(priority, new LeaveWaterGoal(mob, animal, this));
         mob.getGoalSelector().addGoal(priority, new HerdGoal(mob, animal, this));
+        if (mob instanceof Wolf wolf) {
+            WildWolves.takeOver(wolf, animal);
+        }
+    }
+
+    private void hurt(LivingEntity victim, DamageSource source) {
+        HerdAnimal animal = find(victim);
+        Entity attacker = source.getEntity();
+        // Animals that belong to someone keep Minecraft's own panic, so nobody's farm runs wild.
+        if (animal == null || attacker == null || attacker == victim || !isWild(victim)
+                || !settings.isEnabled(Feature.FOOD_CHAIN, animal.species())) {
+            return;
+        }
+        levels.get(victim.level()).world.frighten(animal, attacker.getX(), attacker.getZ(), find(attacker),
+                victim.level().getServer().getTickCount());
+    }
+
+    private void died(LivingEntity victim, DamageSource source) {
+        HerdAnimal hunter = source.getEntity() == null ? null : find(source.getEntity());
+        if (hunter == null) {
+            return;
+        }
+        HerdWorld world = levels.get(victim.level()).world;
+        HerdAnimal prey = find(victim);
+        if (prey != null) {
+            world.killed(hunter, prey);
+        } else if (WildWolves.isSmallPrey(victim)) {
+            world.killed(hunter, WildWolves.SNACK);
+        }
+    }
+
+    private static boolean isWild(Entity entity) {
+        return !entity.hasCustomName() && !(entity instanceof Mob mob && mob.isLeashed());
     }
 
     private void remove(Entity entity, ServerLevel level) {
@@ -147,6 +206,13 @@ public final class Herds {
     }
 
     private void refresh(ServerLevel level, LevelHerds herds, long now) {
+        List<Wolf> tamed = herds.animals.keySet().stream()
+                .filter(mob -> mob instanceof Wolf wolf && wolf.isTame()).map(Wolf.class::cast).toList();
+        for (Wolf wolf : tamed) {
+            remove(wolf, level);
+            wolf.getGoalSelector().removeAllGoals(goal -> goal instanceof HerdGoal || goal instanceof LeaveWaterGoal);
+            WildWolves.release(wolf);
+        }
         List<ServerPlayer> players = level.players();
         herds.animals.forEach((mob, animal) -> {
             double closest = Double.MAX_VALUE;
@@ -155,6 +221,11 @@ public final class Herds {
             }
             animal.moveTo(mob.getX(), mob.getY(), mob.getZ(), Math.sqrt(closest));
             animal.setSwimming(mob.isInWater());
+            animal.setYoung(mob.isBaby());
+            animal.setMayBeHunted(isWild(mob) && settings.isEnabled(Feature.FOOD_CHAIN, animal.species()));
+            if (mob instanceof Wolf wolf) {
+                WildWolves.updateTarget(wolf, animal, this);
+            }
             // Kept on the animal itself, so Minecraft saves it with the world.
             if (settings.isEnabled(Feature.NEEDS)) {
                 mob.setAttached(NEEDS, animal.needs());

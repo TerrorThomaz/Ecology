@@ -3,6 +3,7 @@ package io.github.terrorthomaz.ecology.core.herd;
 import io.github.terrorthomaz.ecology.core.Species;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.PriorityQueue;
 
 /** The core's view of one animal. The adapter reports where it is and carries out its orders. */
 public final class HerdAnimal {
@@ -23,6 +24,22 @@ public final class HerdAnimal {
     /** Set while the animal goes its own way. */
     OwnTrip ownTrip;
     long noOwnTripsUntil;
+    boolean young;
+    /** The turns of the area this animal waits in. */
+    PriorityQueue<HerdAnimal> queue;
+
+    /** What frightened it, or null when that was not an animal the ecology knows. */
+    HerdAnimal threat;
+    double threatX;
+    double threatZ;
+    long afraidUntil;
+    /** How strong the alarm still is. It fades with every animal that passes it on. */
+    float alarm;
+
+    /** The last result of the search for a fence, see {@link HerdPlanner}. */
+    boolean enclosed;
+    long enclosedCheckedAt = Long.MIN_VALUE;
+    boolean mayBeHunted = true;
     /** Water that this animal could not reach lately. */
     final List<Spot> poorWater = new ArrayList<>();
     long decidedAt;
@@ -59,6 +76,33 @@ public final class HerdAnimal {
         this.swimming = swimming;
     }
 
+    public void setYoung(boolean young) {
+        this.young = young;
+    }
+
+    /** Reports whether predators may choose this animal. Animals that belong to someone are left alone. */
+    public void setMayBeHunted(boolean mayBeHunted) {
+        this.mayBeHunted = mayBeHunted;
+    }
+
+    public int id() {
+        return id;
+    }
+
+    /** What this animal is hunting with its pack, or null. */
+    public HerdAnimal prey() {
+        return herd != null && herd.activity == Herd.Activity.HUNT ? herd.prey : null;
+    }
+
+    /** The animal it is afraid of, or null. */
+    public HerdAnimal threat() {
+        return threat;
+    }
+
+    public boolean isAfraid(long now) {
+        return now < afraidUntil;
+    }
+
     public Species species() {
         return species;
     }
@@ -77,6 +121,10 @@ public final class HerdAnimal {
 
     public Needs needs() {
         return needs;
+    }
+
+    public void setNeeds(Needs needs) {
+        this.needs = needs;
     }
 
     public void finishedMeal() {
@@ -100,6 +148,12 @@ public final class HerdAnimal {
     /** Whether the animal has left the herd's plan because it is too hungry or thirsty to wait. */
     public boolean leadsTheWay() {
         return ownTrip != null;
+    }
+
+    /** Whether it follows a planned route, which may lead through a river. */
+    public boolean isUnderway() {
+        boolean hasRoute = ownTrip != null || herd != null && herd.route != null;
+        return hasRoute && order.kind() == Order.Kind.WALK && order.isExact();
     }
 
     /** Whether it is on its way to a drink or having one, with its herd or alone. */

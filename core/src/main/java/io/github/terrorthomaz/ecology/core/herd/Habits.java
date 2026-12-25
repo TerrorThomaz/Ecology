@@ -8,19 +8,24 @@ import io.github.terrorthomaz.ecology.core.Species;
  * @param joinBelow a herd smaller than this walks to a larger one nearby
  * @param personalSpace the distance in blocks an animal likes to keep from its neighbours
  * @param spread how loosely the herd stands; the herd's radius grows with this
+ * @param hungryAfter ticks from satisfied to starving
+ * @param flightSpeed how fast it runs from danger, compared to its normal walk
  */
-public record Habits(int joinBelow, double personalSpace, double spread) {
-    private static final Habits SHEEP = new Habits(6, 2.5, 1.2);
+public record Habits(int joinBelow, double personalSpace, double spread, int hungryAfter, double flightSpeed) {
+    private static final Habits SHEEP = new Habits(6, 2.5, 1.2, 12_000, 1.3);
     /** Cows are larger and graze in a wide, loose herd. */
-    private static final Habits COW = new Habits(4, 3.5, 1.8);
+    private static final Habits COW = new Habits(4, 3.5, 1.8, 12_000, 1.5);
     /** Pigs live in small families that stay close together. */
-    private static final Habits PIG = new Habits(3, 1.8, 0.9);
+    private static final Habits PIG = new Habits(3, 1.8, 0.9, 12_000, 1.3);
+    /** A good meal lasts wolves for a day or more. */
+    private static final Habits WOLF = new Habits(3, 2, 1.2, 48_000, 1);
 
     public static Habits of(Species species) {
         return switch (species) {
             case SHEEP -> SHEEP;
             case COW -> COW;
             case PIG -> PIG;
+            case WOLF -> WOLF;
         };
     }
 }

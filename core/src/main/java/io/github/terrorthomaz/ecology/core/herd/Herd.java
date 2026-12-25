@@ -10,7 +10,9 @@ public final class Herd {
         GRAZE,
         REST,
         TRAVEL,
-        DRINK
+        DRINK,
+        /** Only for predators. */
+        HUNT
     }
 
     final int id;
@@ -23,6 +25,23 @@ public final class Herd {
     float hunger;
     float thirst;
     float tiredness;
+
+    /** The young ones, and where they are. */
+    int young;
+    double youngX;
+    double youngZ;
+
+    /** Whether predators may go after any of its members. */
+    boolean huntable;
+
+    /** The animal a pack is after. */
+    HerdAnimal prey;
+    long huntEndsAt;
+    /** Where the pack last noticed prey. */
+    Spot huntingGround;
+    long noHuntUntil;
+    /** How often prey hit back during this hunt. */
+    int wounds;
 
     Activity activity = Activity.GRAZE;
     Spot destination;

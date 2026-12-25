@@ -80,14 +80,21 @@ class HuntingTest {
     }
 
     @Test
-    void fencedAndOwnedAnimalsAreLeftAlone() {
+    void animalsOutOfReachOrSwitchedOffAreLeftAlone() {
         Meadow fenced = meadow(Species.SHEEP, 0.9F);
         fenced.fence = 16;
         assertNull(firstPrey(fenced));
 
-        Meadow owned = meadow(Species.SHEEP, 0.9F);
-        owned.sheep.forEach(animal -> animal.setMayBeHunted(false));
-        assertNull(firstPrey(owned));
+        Meadow off = meadow(Species.SHEEP, 0.9F);
+        off.sheep.forEach(animal -> animal.setMayBeHunted(false));
+        assertNull(firstPrey(off));
+    }
+
+    @Test
+    void aNamedAnimalIsPreyLikeAnyOther() {
+        Meadow meadow = meadow(Species.SHEEP, 0.9F);
+        meadow.sheep.forEach(animal -> animal.setMarked(true));
+        assertNotNull(firstPrey(meadow));
     }
 
     @Test

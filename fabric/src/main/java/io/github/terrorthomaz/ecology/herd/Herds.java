@@ -80,7 +80,7 @@ public final class Herds {
     private double averageNanos;
 
     /** The populations are null when they are switched off. */
-    private record LevelHerds(HerdWorld world, Map<PathfinderMob, HerdAnimal> animals, SavedPopulations populations) {
+    private record LevelHerds(HerdWorld world, LevelLand land, Map<PathfinderMob, HerdAnimal> animals, SavedPopulations populations) {
     }
 
     public Herds(EcologySettings settings) {
@@ -109,6 +109,9 @@ public final class Herds {
                 remove(victim, level, true);
             }
         });
+        if (settings.isEnabled(Feature.NEEDS)) {
+            new HandFeeding(this).register();
+        }
         ServerTickEvents.END_SERVER_TICK.register(this::tick);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> levels.clear());
     }
@@ -179,9 +182,13 @@ public final class Herds {
                 .filter(goal -> goal.getGoal() instanceof RandomStrollGoal)
                 .mapToInt(WrappedGoal::getPriority).min().orElse(DEFAULT_PRIORITY);
         mob.getGoalSelector().removeAllGoals(goal ->
-                goal instanceof RandomStrollGoal || goal instanceof HerdGoal || goal instanceof LeaveWaterGoal || goal instanceof EatBlockGoal);
+                goal instanceof RandomStrollGoal || goal instanceof HerdGoal || goal instanceof LeaveWaterGoal
+                        || goal instanceof TiedGoal || goal instanceof EatBlockGoal);
         mob.getGoalSelector().addGoal(priority, new LeaveWaterGoal(mob, animal, this));
         mob.getGoalSelector().addGoal(priority, new HerdGoal(mob, animal, this));
+        if (!species.isPredator() && settings.isEnabled(Feature.NEEDS)) {
+            mob.getGoalSelector().addGoal(priority, new TiedGoal(mob, animal, this, herds.land));
+        }
         if (mob instanceof Wolf wolf) {
             WildWolves.takeOver(wolf, animal);
         }
@@ -190,10 +197,11 @@ public final class Herds {
     private LevelHerds create(ServerLevel level) {
         boolean needs = settings.isEnabled(Feature.NEEDS);
         SavedPopulations saved = needs && settings.isEnabled(Feature.POPULATIONS) ? SavedPopulations.of(level) : null;
-        HerdWorld world = new HerdWorld(new LevelLand(level), needs, level.getSeed(),
-                saved == null ? null : saved.populations(), settings.isEnabled(Feature.NAMED_NEVER_STARVE),
+        LevelLand land = new LevelLand(level);
+        HerdWorld world = new HerdWorld(land, needs, level.getSeed(),
+                saved == null ? null : saved.populations(),
                 saved == null ? new KnownWaters(List.of()) : saved.waters());
-        return new LevelHerds(world, new LinkedHashMap<>(), saved);
+        return new LevelHerds(world, land, new LinkedHashMap<>(), saved);
     }
 
     /** The counts of one dimension, or null when they are off or there have been no animals yet. */
@@ -205,8 +213,7 @@ public final class Herds {
     private void hurt(LivingEntity victim, DamageSource source) {
         HerdAnimal animal = find(victim);
         Entity attacker = source.getEntity();
-        // Animals that belong to someone keep Minecraft's own panic, so nobody's farm runs wild.
-        if (animal == null || attacker == null || attacker == victim || !isWild(victim)
+        if (animal == null || attacker == null || attacker == victim
                 || !settings.isEnabled(Feature.FOOD_CHAIN, animal.species())) {
             return;
         }
@@ -226,6 +233,12 @@ public final class Herds {
         } else if (WildWolves.isSmallPrey(victim)) {
             world.killed(hunter, WildWolves.SNACK);
         }
+    }
+
+    /** Whether a player can feed this kind of animal, in the game window as well. */
+    static boolean isGrazer(Entity entity) {
+        Species species = speciesOf(entity);
+        return species != null && !species.isPredator();
     }
 
     private static boolean isWild(Entity entity) {
@@ -272,9 +285,8 @@ public final class Herds {
             animal.setSwimming(mob.isInWater());
             animal.setYoung(mob.isBaby());
             animal.setWeak(mob.getHealth() < mob.getMaxHealth() / 2);
-            boolean wild = isWild(mob);
-            animal.setMarked(!wild);
-            animal.setMayBeHunted(wild && settings.isEnabled(Feature.FOOD_CHAIN, animal.species()));
+            animal.setMarked(!isWild(mob));
+            animal.setMayBeHunted(settings.isEnabled(Feature.FOOD_CHAIN, animal.species()));
             if (mob instanceof Wolf wolf) {
                 WildWolves.updateTarget(wolf, animal, this);
             }

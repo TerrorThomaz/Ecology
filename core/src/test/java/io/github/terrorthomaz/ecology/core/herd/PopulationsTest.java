@@ -11,6 +11,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.random.RandomGenerator;
 import org.junit.jupiter.api.Test;
@@ -73,9 +74,9 @@ class PopulationsTest {
         boolean cared = true;
         long now = 1;
 
-        Life(boolean namedNeverStarve, List<Populations.SavedRegion> saved) {
+        Life(List<Populations.SavedRegion> saved) {
             populations = new Populations(saved, new SplittableRandom(3));
-            world = new HerdWorld(land, true, 1, populations, namedNeverStarve,
+            world = new HerdWorld(land, true, 1, populations,
                     new KnownWaters(List.of()));
         }
 
@@ -116,7 +117,7 @@ class PopulationsTest {
     }
 
     private static Life herd(Species species, int size) {
-        Life life = new Life(true, List.of());
+        Life life = new Life(List.of());
         for (int i = 0; i < size; i++) {
             life.add(species, 50 + i % 3, 50 + i / 3);
         }
@@ -160,14 +161,19 @@ class PopulationsTest {
     }
 
     @Test
-    void namedAnimalsNeverStarveUnlessThatIsSwitchedOff() {
-        for (boolean spared : new boolean[] {true, false}) {
-            Life life = new Life(spared, List.of());
-            life.cared = false;
-            life.add(Species.SHEEP, 50, 50).setMarked(true);
-            life.run(3 * DAY);
-            assertEquals(spared, life.happened(Kind.THIRST) == 0);
+    void namedAnimalsNeedCareButAreNeverCountedOrReplaced() {
+        Life life = new Life(List.of());
+        life.playerDistance = 100;
+        for (int i = 0; i < 4; i++) {
+            life.add(Species.SHEEP, 50 + i, 50).setMarked(true);
         }
+        life.run(10 * DAY);
+        assertEquals(0, life.populations.count(Species.SHEEP, 50, 50));
+        assertTrue(life.happened.isEmpty() || life.happened.keySet().equals(Set.of(Kind.RECOVERY)),
+                "a kept animal is not born or taken away by the counts: " + life.happened);
+        life.cared = false;
+        life.run(3 * DAY);
+        assertTrue(life.happened(Kind.THIRST) > 0, "nobody brings them water");
     }
 
     @Test
@@ -215,7 +221,7 @@ class PopulationsTest {
     void anAbandonedRegionCatchesUpOutOfSight() {
         Life before = herd(Species.SHEEP, 6);
         before.run(200);
-        Life after = new Life(true, before.populations.save());
+        Life after = new Life(before.populations.save());
         for (HerdAnimal sheep : before.world.animals()) {
             after.add(Species.SHEEP, sheep.x, sheep.z).restore(sheep.region(), sheep.noYoungUntil());
         }

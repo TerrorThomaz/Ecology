@@ -150,7 +150,10 @@ final class LevelLand implements Land {
 
     @Override
     public boolean canDrink(HerdAnimal animal) {
-        BlockPos feet = BlockPos.containing(animal.x(), animal.y(), animal.z());
+        return canDrinkAt(BlockPos.containing(animal.x(), animal.y(), animal.z()));
+    }
+
+    boolean canDrinkAt(BlockPos feet) {
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-2, -2, -2), feet.offset(2, 0, 2))) {
             if (isReady(pos) && isWater(pos)) {
                 return true;
@@ -211,7 +214,16 @@ final class LevelLand implements Land {
         return level.getFluidState(pos).getType() == Fluids.WATER;
     }
 
-    private boolean isFood(Species species, BlockPos feet) {
+    /** Whether an animal can stand here, on solid ground and not in the water. */
+    boolean isRoomToStand(BlockPos feet) {
+        return isReady(feet) && level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)
+                && !isFence(level.getBlockState(feet.below()))
+                && level.getFluidState(feet).isEmpty()
+                && level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
+                && level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty();
+    }
+
+    boolean isFood(Species species, BlockPos feet) {
         return switch (species) {
             // The same food an unmodded sheep eats: a plant it stands in, or the grass block below.
             case SHEEP, COW -> level.getBlockState(feet).is(BlockTags.EDIBLE_FOR_SHEEP)

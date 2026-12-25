@@ -47,18 +47,18 @@ public final class HerdWorld {
 
     /** Herds without births and deaths. */
     public HerdWorld(Land land, boolean needsEnabled, long seed) {
-        this(land, needsEnabled, seed, null, true, new KnownWaters(List.of()));
+        this(land, needsEnabled, seed, null, new KnownWaters(List.of()));
     }
 
     /** @param populations the counts to keep up to date, or null to leave out births and deaths */
-    public HerdWorld(Land land, boolean needsEnabled, long seed, Populations populations, boolean namedNeverStarve,
+    public HerdWorld(Land land, boolean needsEnabled, long seed, Populations populations,
                      KnownWaters waters) {
         this.land = land;
         this.needsEnabled = needsEnabled;
         this.random = new SplittableRandom(seed);
         this.planner = new HerdPlanner(land, populations, waters, random);
         this.waters = waters;
-        this.life = populations == null ? null : new LifeCycle(populations, namedNeverStarve, planner, random);
+        this.life = populations == null ? null : new LifeCycle(populations, planner, random);
     }
 
     public void add(HerdAnimal animal, long now) {

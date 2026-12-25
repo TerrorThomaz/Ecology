@@ -11,6 +11,7 @@ public record Needs(float hunger, float thirst, float tiredness) {
     private static final float RESTED_AFTER = 8_000;
     // Close to how often an unmodded sheep eats, so wool grows back at a similar pace.
     private static final float MEAL = 0.15F;
+    private static final float HAND_FED = 0.5F;
 
     public Needs {
         hunger = clamp(hunger);
@@ -34,6 +35,11 @@ public record Needs(float hunger, float thirst, float tiredness) {
     /** Meat fills much more than a mouthful of grass. */
     Needs afterMeat(float amount) {
         return new Needs(hunger - amount, thirst, tiredness);
+    }
+
+    /** What a player brings, such as wheat, is worth several mouthfuls of grass. */
+    public Needs afterHandFeeding() {
+        return new Needs(hunger - HAND_FED, thirst, tiredness);
     }
 
     public Needs afterDrink() {

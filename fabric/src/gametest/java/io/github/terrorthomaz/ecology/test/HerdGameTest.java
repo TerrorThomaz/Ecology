@@ -7,20 +7,29 @@ import io.github.terrorthomaz.ecology.core.herd.Needs;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.phys.AABB;
@@ -247,7 +256,7 @@ public final class HerdGameTest {
     }
 
     @GameTest(maxTicks = 4_000, padding = APART)
-    public void hungerHurtsWildSheepButNotNamedOnes(GameTestHelper helper) {
+    public void hungerHurtsWildAndNamedSheep(GameTestHelper helper) {
         // Bare stone, so there is nothing to eat.
         field(helper);
         Sheep wild = helper.spawn(EntityTypes.SHEEP, new BlockPos(15, 1, 15));
@@ -262,8 +271,57 @@ public final class HerdGameTest {
         });
         helper.succeedWhen(() -> {
             helper.assertTrue(wild.getHealth() < wild.getMaxHealth(), "hunger should hurt the wild sheep");
-            helper.assertTrue(named.getHealth() >= named.getMaxHealth(), "the named sheep should be unharmed");
+            helper.assertTrue(named.getHealth() < named.getMaxHealth(), "hunger should hurt the named sheep too");
         });
+    }
+
+    @GameTest(maxTicks = 100, padding = APART)
+    public void playersCanFeedAndWaterAnAnimal(GameTestHelper helper) {
+        pen(helper);
+        Sheep sheep = helper.spawn(EntityTypes.SHEEP, new BlockPos(3, 1, 3));
+        BlockPos at = helper.absolutePos(new BlockPos(4, 1, 4));
+        ServerPlayer player = TestPlayer.join(helper.getLevel(), "farmer", at.getX(), at.getY(), at.getZ());
+        player.setGameMode(GameType.SURVIVAL);
+        // Just bred, so Minecraft itself would refuse the food.
+        sheep.setAge(6_000);
+        EcologyMod.herds().setNeeds(sheep, new Needs(0.9F, 0.9F, 0));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT, 2));
+        use(helper, player, sheep);
+        helper.assertTrue(player.getMainHandItem().getCount() == 1, "one wheat should be eaten");
+        helper.assertTrue(EcologyMod.herds().find(sheep).needs().hunger() < 0.5F, "the sheep should be less hungry");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+        use(helper, player, sheep);
+        helper.assertTrue(player.getMainHandItem().is(Items.BUCKET), "the bucket should be empty");
+        helper.assertTrue(EcologyMod.herds().find(sheep).needs().thirst() == 0, "the sheep should have had a drink");
+
+        Sheep mate = helper.spawn(EntityTypes.SHEEP, new BlockPos(5, 1, 5));
+        EcologyMod.herds().setNeeds(mate, new Needs(0.9F, 0, 0));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT, 2));
+        use(helper, player, mate);
+        helper.assertTrue(player.getMainHandItem().getCount() == 1 && mate.isInLove(), "feeding should still make it breed");
+        helper.assertTrue(EcologyMod.herds().find(mate).needs().hunger() < 0.5F, "and it should be less hungry too");
+        player.connection.onDisconnect(new DisconnectionDetails(Component.literal("done")));
+        helper.succeed();
+    }
+
+    @GameTest(maxTicks = 1_500, padding = APART)
+    public void aTiedSheepGrazesAroundItsPost(GameTestHelper helper) {
+        pen(helper);
+        helper.setBlock(new BlockPos(3, 1, 3), Blocks.OAK_FENCE);
+        Sheep sheep = helper.spawn(EntityTypes.SHEEP, new BlockPos(5, 1, 5));
+        sheep.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(helper.getLevel(), helper.absolutePos(new BlockPos(3, 1, 3))), true);
+        EcologyMod.herds().setNeeds(sheep, new Needs(0.9F, 0, 0));
+        // More than one meal, so it has to walk to the next block of grass.
+        helper.succeedWhen(() -> helper.assertTrue(EcologyMod.herds().find(sheep).needs().hunger() < 0.6F, "it should graze"));
+    }
+
+    /** What the server does for a right click. */
+    private static void use(GameTestHelper helper, Player player, Sheep sheep) {
+        InteractionResult result = UseEntityCallback.EVENT.invoker()
+                .interact(player, helper.getLevel(), InteractionHand.MAIN_HAND, sheep, null);
+        if (result == InteractionResult.PASS) {
+            sheep.mobInteract(player, InteractionHand.MAIN_HAND);
+        }
     }
 
     /** Open land, large enough not to count as someone's farm. Its middle is closed off by the test itself. */

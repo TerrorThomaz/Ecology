@@ -6,8 +6,12 @@ public enum Feature {
     NEEDS("needs"),
     /** Animals moving, resting and grazing as a group. */
     HERDING("herding"),
-    /** Hunting, fleeing and regional population counts. */
+    /** Hunting and fleeing. */
     FOOD_CHAIN("food_chain"),
+    /** Young, death by hunger and thirst, and counts per region. Works only together with needs. */
+    POPULATIONS("populations"),
+    /** Named, leashed and saddled animals never die of hunger or thirst. */
+    NAMED_NEVER_STARVE("named_never_starve"),
     /** Animals and plants changing the land. */
     LIVING_LAND("living_land");
 

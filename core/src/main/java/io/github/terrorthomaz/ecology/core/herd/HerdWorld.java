@@ -35,6 +35,9 @@ public final class HerdWorld {
     private final boolean needsEnabled;
     private final SplittableRandom random;
     private final HerdPlanner planner;
+    /** Null when populations are switched off. */
+    private final LifeCycle life;
+    private final KnownWaters waters;
     private final Set<HerdAnimal> animals = new LinkedHashSet<>();
     private final Map<AreaKey, PriorityQueue<HerdAnimal>> areas = new LinkedHashMap<>();
     private final Grid grid = new Grid();
@@ -42,11 +45,20 @@ public final class HerdWorld {
     private int nextHerdId;
     private long regroupAt;
 
+    /** Herds without births and deaths. */
     public HerdWorld(Land land, boolean needsEnabled, long seed) {
+        this(land, needsEnabled, seed, null, true, new KnownWaters(List.of()));
+    }
+
+    /** @param populations the counts to keep up to date, or null to leave out births and deaths */
+    public HerdWorld(Land land, boolean needsEnabled, long seed, Populations populations, boolean namedNeverStarve,
+                     KnownWaters waters) {
         this.land = land;
         this.needsEnabled = needsEnabled;
         this.random = new SplittableRandom(seed);
-        this.planner = new HerdPlanner(land, random);
+        this.planner = new HerdPlanner(land, populations, waters, random);
+        this.waters = waters;
+        this.life = populations == null ? null : new LifeCycle(populations, namedNeverStarve, planner, random);
     }
 
     public void add(HerdAnimal animal, long now) {
@@ -61,6 +73,30 @@ public final class HerdWorld {
     public void remove(HerdAnimal animal) {
         animal.removed = true;
         animals.remove(animal);
+    }
+
+    /** Removes an animal that does not come back, unlike one that is only unloaded. */
+    public void died(HerdAnimal animal) {
+        remove(animal);
+        if (life != null) {
+            life.died(animal);
+        }
+    }
+
+    /** Reports that an animal drowned, so that herds learn to stay away from there. */
+    public void drowned(HerdAnimal animal) {
+        Spot place = new Spot(animal.x, animal.y, animal.z);
+        waters.drowned(place);
+        for (Herd herd : herds) {
+            if (herd.knownWater != null && herd.knownWater.distanceTo(place.x(), place.z()) < 24) {
+                herd.knownWater = null;
+            }
+        }
+    }
+
+    /** The births, deaths and pains since the last call. */
+    public List<LifeEvent> takeLifeEvents() {
+        return life == null ? List.of() : life.takeEvents();
     }
 
     public Collection<HerdAnimal> animals() {
@@ -81,6 +117,9 @@ public final class HerdWorld {
         measureHerds();
         noticeHunters(now);
         passOnAlarms(now);
+        if (life != null) {
+            life.refresh(animals);
+        }
     }
 
     /** Reports that something hurt or startled an animal. The attacker is null when the ecology does not know it. */
@@ -196,13 +235,19 @@ public final class HerdWorld {
                 order = Order.STAY;
             }
             animal.give(order);
+            if (life != null && needsEnabled) {
+                life.live(animal, now - animal.decidedAt, now);
+            }
         }
         animal.decidedAt = now;
         animal.dueAt = now + (animal.isAfraid(now) ? 10 + random.nextInt(10) : ticksUntilNextTurn(animal));
         enqueue(animal);
     }
 
-    private static void drink(HerdAnimal animal, Herd herd, long now) {
+    private void drink(HerdAnimal animal, Herd herd, long now) {
+        if (animal.needs.thirst() > 0.1F && !animal.swimming) {
+            waters.remember(new Spot(animal.x, animal.y, animal.z));
+        }
         if (animal.ownTrip != null) {
             // Whoever comes back from the water has shown the way.
             if (herd.knownWater == null && !animal.swimming) {

@@ -70,6 +70,43 @@ class HerdBehaviorTest {
     }
 
     @Test
+    void aHerdWalksToWaterThatAnotherHerdFound() {
+        // Farther than a herd can see.
+        Meadow meadow = new Meadow(new Spot(300, 0));
+        for (int i = 0; i < 6; i++) {
+            meadow.addSheep(i, 0).setNeeds(new Needs(0, 0.6F, 0));
+        }
+        meadow.addSheep(292.5, 0).setNeeds(new Needs(0, 0.6F, 0));
+        meadow.run(12_000);
+        for (HerdAnimal sheep : meadow.sheep) {
+            assertTrue(sheep.needs().thirst() < 0.7F, "sheep at " + sheep.x() + " has thirst " + sheep.needs().thirst());
+        }
+    }
+
+    @Test
+    void drinkingPlacesAreRememberedOnceAndForgottenWhenUseless() {
+        KnownWaters waters = new KnownWaters(List.of());
+        waters.remember(new Spot(10, 10));
+        waters.remember(new Spot(12, 12));
+        waters.remember(new Spot(200, 10));
+        assertEquals(2, waters.all().size());
+        assertEquals(200, waters.closest(0, 0, 600, List.of(new Spot(10, 10))).x());
+        waters.forget(new Spot(10, 10));
+        assertEquals(1, waters.all().size());
+    }
+
+    @Test
+    void waterWhereTwoAnimalsDrownedIsAvoided() {
+        KnownWaters waters = new KnownWaters(List.of(new Spot(10, 10)));
+        waters.drowned(new Spot(12, 10));
+        assertEquals(1, waters.all().size());
+        waters.drowned(new Spot(11, 9));
+        waters.remember(new Spot(10, 10));
+        assertEquals(0, waters.all().size());
+        assertEquals(1, waters.withDangerous(List.of()).size());
+    }
+
+    @Test
     void speciesFormSeparateHerds() {
         Meadow meadow = new Meadow(null);
         SplittableRandom random = new SplittableRandom(3);

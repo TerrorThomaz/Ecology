@@ -4,36 +4,48 @@ import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
 import io.github.terrorthomaz.ecology.core.herd.Land;
 import io.github.terrorthomaz.ecology.core.herd.Spot;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.random.RandomGenerator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** Answers the herds' questions by looking at a bounded number of blocks in loaded chunks. */
 final class LevelLand implements Land {
+    /** Turning by this angle every time spreads samples evenly. */
+    static final double GOLDEN_ANGLE = 2.399963;
     private static final int POND_DISTANCE = 8;
     private static final int AVOID_DISTANCE = 24;
     private static final int WATER_SAMPLES = 256;
     private static final int WATER_DISTANCE = 128;
+    private static final int FAR_SAMPLES = 256;
+    private static final int FAR_DISTANCE = 256;
+    private static final float INDOORS_REACH = 40;
     private static final int PASTURE_CHOICES = 6;
     private static final int PASTURE_SAMPLES = 12;
     private static final int PASTURE_RADIUS = 6;
 
     private final ServerLevel level;
+    private final WaterMap waterMap;
     private final BlockPos.MutableBlockPos column = new BlockPos.MutableBlockPos();
 
     LevelLand(ServerLevel level) {
         this.level = level;
+        this.waterMap = new WaterMap(level);
     }
 
     @Override
@@ -51,7 +63,7 @@ final class LevelLand implements Land {
         for (BlockPos pos : BlockPos.betweenClosed(centre.offset(-POND_DISTANCE, -2, -POND_DISTANCE),
                 centre.offset(POND_DISTANCE, 1, POND_DISTANCE))) {
             if ((closest == null || pos.distSqr(centre) < closest.distSqr(centre))
-                    && level.isLoaded(pos) && isWater(pos) && !isNear(avoid, pos.getX(), pos.getZ())
+                    && isReady(pos) && isWater(pos) && !isNear(avoid, pos.getX(), pos.getZ())
                     && (inside || !isCovered(pos))) {
                 closest = pos.immutable();
             }
@@ -64,7 +76,7 @@ final class LevelLand implements Land {
         double turn = random.nextDouble(2 * Math.PI);
         for (int i = 1; i <= WATER_SAMPLES; i++) {
             double distance = POND_DISTANCE + (double) (WATER_DISTANCE - POND_DISTANCE) * i / WATER_SAMPLES;
-            double angle = turn + i * 2.399963;
+            double angle = turn + i * GOLDEN_ANGLE;
             Spot spot = new Spot(x + distance * Math.cos(angle), z + distance * Math.sin(angle));
             BlockPos surface = surface(spot.x(), spot.z());
             if (surface != null && isWater(surface) && !isNear(avoid, spot.x(), spot.z())
@@ -73,6 +85,23 @@ final class LevelLand implements Land {
             }
         }
         return Optional.empty();
+    }
+
+    /** Looks at the rest of the loaded land, and otherwise for the closest river, swamp or sea on the map. */
+    @Override
+    public Optional<Spot> findFarWater(double x, double z, List<Spot> avoid, RandomGenerator random) {
+        double turn = random.nextDouble(2 * Math.PI);
+        for (int i = 1; i <= FAR_SAMPLES; i++) {
+            double distance = WATER_DISTANCE + (double) (FAR_DISTANCE - WATER_DISTANCE) * i / FAR_SAMPLES;
+            double angle = turn + i * GOLDEN_ANGLE;
+            BlockPos surface = surface(x + distance * Math.cos(angle), z + distance * Math.sin(angle));
+            if (surface != null && isWater(surface) && !isNear(avoid, surface.getX(), surface.getZ())) {
+                return Optional.of(new Spot(surface.getX() + 0.5, surface.getY(), surface.getZ() + 0.5));
+            }
+        }
+        return waterMap.near(x, z).stream()
+                .filter(spot -> !isNear(avoid, spot.x(), spot.z()))
+                .min(Comparator.comparingDouble(spot -> spot.distanceTo(x, z)));
     }
 
     @Override
@@ -123,7 +152,7 @@ final class LevelLand implements Land {
     public boolean canDrink(HerdAnimal animal) {
         BlockPos feet = BlockPos.containing(animal.x(), animal.y(), animal.z());
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-2, -2, -2), feet.offset(2, 0, 2))) {
-            if (level.isLoaded(pos) && isWater(pos)) {
+            if (isReady(pos) && isWater(pos)) {
                 return true;
             }
         }
@@ -133,11 +162,39 @@ final class LevelLand implements Land {
     @Override
     public boolean canEat(HerdAnimal animal) {
         BlockPos feet = BlockPos.containing(animal.x(), animal.y(), animal.z());
-        return level.isLoaded(feet) && isFood(animal.species(), feet);
+        return isReady(feet) && isFood(animal.species(), feet);
+    }
+
+    @Override
+    public boolean canWalkIndoors(HerdAnimal hunter, HerdAnimal prey) {
+        if (!(level.getEntity(hunter.id()) instanceof Mob mob)) {
+            return false;
+        }
+        Path path = mob.getNavigation().createPath(Set.of(BlockPos.containing(prey.x(), prey.y(), prey.z())), 8, false, 1, INDOORS_REACH);
+        if (path == null || !path.canReach()) {
+            return false;
+        }
+        // Not into a pit that it cannot leave, and not over a fence from the higher side.
+        for (int i = 1; i < path.getNodeCount(); i++) {
+            BlockPos feet = path.getNodePos(i);
+            if (path.getNodePos(i - 1).getY() - feet.getY() > 1 || isFence(level.getBlockState(feet.below()))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether the land there is finished. Minecraft's own check already says yes while a chunk is still being made,
+     * and reading a block then stops the whole server until it is done.
+     */
+    private boolean isReady(BlockPos pos) {
+        return level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),
+                SectionPos.blockToSectionCoord(pos.getZ())) != null;
     }
 
     private boolean isCovered(BlockPos pos) {
-        return level.isLoaded(pos) && level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ())
+        return isReady(pos) && level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ())
                 > pos.getY() + 1;
     }
 
@@ -169,7 +226,7 @@ final class LevelLand implements Land {
     /** The block at foot height, water included, or null where the world is not loaded. */
     private BlockPos surface(double x, double z) {
         BlockPos column = BlockPos.containing(x, 0, z);
-        if (!level.isLoaded(column)) {
+        if (!isReady(column)) {
             return null;
         }
         BlockPos above = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
@@ -179,7 +236,7 @@ final class LevelLand implements Land {
     @Override
     public double height(int x, int z) {
         column.set(x, 0, z);
-        if (!level.isLoaded(column)) {
+        if (!isReady(column)) {
             return Double.NaN;
         }
         column.setY(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1);
@@ -217,7 +274,7 @@ final class LevelLand implements Land {
     @Override
     public boolean isWater(int x, int z) {
         column.set(x, 0, z);
-        return level.isLoaded(column)
+        return isReady(column)
                 && isWater(column.setY(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1));
     }
 }

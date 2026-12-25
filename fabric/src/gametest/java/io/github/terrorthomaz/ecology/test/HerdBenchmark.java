@@ -18,6 +18,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -31,7 +32,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
  * Measures how herds scale on a real server: {@code ./gradlew :fabric:runBenchmark}.
  *
  * <p>Crowding (more animals in one place) and spreading out (more places) are measured apart.
- * {@code -Decology.benchmark=soak} follows a herd of each species for three in-game days instead.
+ * {@code -Decology.benchmark=soak} follows a herd of each species for three in-game days instead,
+ * or for as many as {@code -PbenchmarkDays} says. {@code dry} does the same far away from any water.
  */
 public final class HerdBenchmark implements ModInitializer {
     private static final int SETTLE_TICKS = 400;
@@ -54,6 +56,8 @@ public final class HerdBenchmark implements ModInitializer {
 
     private final List<Entity> animals = new ArrayList<>();
     private final List<ServerPlayer> players = new ArrayList<>();
+    /** Starts the animals where they cannot see any water. */
+    private boolean dry;
     private int scenario = -1;
     private int ticks;
     private boolean loading;
@@ -67,14 +71,15 @@ public final class HerdBenchmark implements ModInitializer {
     @Override
     public void onInitialize() {
         String mode = System.getProperty("ecology.benchmark");
-        if (mode == null || mode.equals("farms")) {
+        if (mode == null || mode.equals("farms") || mode.equals("pens")) {
             return;
         }
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> say("%d,%s died: %s%s at %s".formatted(
                 ticks, entity.getType().toShortString(), source.getMsgId(),
                 source.getEntity() == null ? "" : " by " + source.getEntity().getType().toShortString(), entity.blockPosition().toShortString())));
         ServerTickEvents.START_SERVER_TICK.register(server -> tickStarted = System.nanoTime());
-        ServerTickEvents.END_SERVER_TICK.register(mode.equals("soak") ? this::soak : this::scale);
+        dry = mode.equals("dry");
+        ServerTickEvents.END_SERVER_TICK.register(dry || mode.equals("soak") ? this::soak : this::scale);
     }
 
     private void scale(MinecraftServer server) {
@@ -199,11 +204,14 @@ public final class HerdBenchmark implements ModInitializer {
     }
 
     /** The first place around the start where sheep, cows and pigs would also appear by themselves. */
-    private static BlockPos findMeadow(ServerLevel level, BlockPos start) {
-        for (int i = 0; i < 400; i++) {
+    private static BlockPos findMeadow(ServerLevel level, BlockPos start, boolean dry) {
+        for (int i = 0; i < (dry ? 4_000 : 400); i++) {
             double distance = 32 * Math.sqrt(i);
             BlockPos place = start.offset((int) (distance * Math.cos(i * 2.399963)), 0,
                     (int) (distance * Math.sin(i * 2.399963)));
+            if (dry && !isDry(level, place)) {
+                continue;
+            }
             int grass = 0;
             for (int dx = -40; dx <= 40; dx += 10) {
                 for (int dz = -40; dz <= 40; dz += 10) {
@@ -215,6 +223,28 @@ public final class HerdBenchmark implements ModInitializer {
             }
         }
         throw new IllegalStateException("No meadow near the start of this world. Try another -PbenchmarkSeed.");
+    }
+
+    /** Whether the map shows no water nearby, and the blocks show none either. */
+    private static boolean isDry(ServerLevel level, BlockPos place) {
+        for (int dx = -160; dx <= 160; dx += 16) {
+            for (int dz = -160; dz <= 160; dz += 16) {
+                if (level.getUncachedBiome((place.getX() + dx) >> 2, level.getSeaLevel() >> 2, (place.getZ() + dz) >> 2)
+                        .is(BiomeTags.WATER_ON_MAP_OUTLINES)) {
+                    return false;
+                }
+            }
+        }
+        for (int dx = -140; dx <= 140; dx += 5) {
+            for (int dz = -140; dz <= 140; dz += 5) {
+                BlockPos column = place.offset(dx, 0, dz);
+                double top = ground(level, column.getX(), column.getZ()) - 1;
+                if (!level.getFluidState(column.atY((int) top)).isEmpty()) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     static double ground(ServerLevel level, double x, double z) {
@@ -233,7 +263,7 @@ public final class HerdBenchmark implements ModInitializer {
                 (double) decisions / MEASURE_TICKS, overBudget, memory));
     }
 
-    private static final int DAYS = 3;
+    private static final int DAYS = Integer.getInteger("ecology.benchmark.days", 3);
     private static final int DAY = 24_000;
 
     private void soak(MinecraftServer server) {
@@ -243,7 +273,7 @@ public final class HerdBenchmark implements ModInitializer {
             server.getGameRules().set(GameRules.SPAWN_MOBS, false, server);
             server.getGameRules().set(GameRules.ADVANCE_WEATHER, false, server);
             server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set day");
-            BlockPos start = findMeadow(level, level.getRespawnData().pos());
+            BlockPos start = findMeadow(level, level.getRespawnData().pos(), dry);
             int x = start.getX();
             int z = start.getZ();
             // One player per species, because their herds go their own way.
@@ -270,6 +300,10 @@ public final class HerdBenchmark implements ModInitializer {
             return;
         }
         ticks++;
+        worstEcologyNanos = Math.max(worstEcologyNanos, EcologyMod.herds().lastReport().nanos());
+        if (ticks % 6_000 == 0) {
+            sumUp(EcologyMod.herds().worlds().iterator().next());
+        }
         if (ticks % 1_000 == 0) {
             HerdWorld world = EcologyMod.herds().worlds().iterator().next();
             for (Species species : Species.values()) {
@@ -279,6 +313,17 @@ public final class HerdBenchmark implements ModInitializer {
         if (ticks == DAYS * DAY) {
             server.halt(false);
         }
+    }
+
+    private void sumUp(HerdWorld world) {
+        for (Species species : Species.values()) {
+            List<HerdAnimal> all = world.animals().stream().filter(animal -> animal.species() == species).toList();
+            say(String.format(Locale.ROOT, "SUMMARY %d %s loaded %d hungry %d thirsty %d worst ms %.1f ms %.2f", ticks, species.key(), all.size(),
+                    all.stream().filter(animal -> animal.needs().hunger() > 0.9F).count(),
+                    all.stream().filter(animal -> animal.needs().thirst() > 0.9F).count(), worstEcologyNanos / 1e6,
+                    EcologyMod.herds().averageMillis()));
+        }
+        worstEcologyNanos = 0;
     }
 
     private void follow(ServerLevel level, HerdWorld world, Species species) {

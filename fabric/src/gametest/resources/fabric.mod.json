@@ -6,7 +6,8 @@
   "environment": "*",
   "entrypoints": {
     "main": ["io.github.terrorthomaz.ecology.test.HerdBenchmark",
-      "io.github.terrorthomaz.ecology.test.FarmBenchmark"],
+      "io.github.terrorthomaz.ecology.test.FarmBenchmark",
+      "io.github.terrorthomaz.ecology.test.PenBenchmark"],
     "fabric-gametest": ["io.github.terrorthomaz.ecology.test.EcologyGameTest",
       "io.github.terrorthomaz.ecology.test.HerdGameTest"],
     "fabric-client-gametest": ["io.github.terrorthomaz.ecology.test.EcologyClientGameTest"]

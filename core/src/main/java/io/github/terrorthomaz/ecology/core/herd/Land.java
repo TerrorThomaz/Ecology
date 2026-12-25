@@ -15,6 +15,14 @@ public interface Land {
     /** Water near here, but not around any of the places in {@code avoid}. */
     Optional<Spot> findWater(double x, double y, double z, List<Spot> avoid, RandomGenerator random);
 
+    /**
+     * Where there is probably water beyond the reach of {@link #findWater}. It may lie outside the loaded world,
+     * so this can be wrong. Not around any of the places in {@code avoid}.
+     */
+    default Optional<Spot> findFarWater(double x, double z, List<Spot> avoid, RandomGenerator random) {
+        return Optional.empty();
+    }
+
     /** A place with more food for this species than here, if there is one nearby. */
     Optional<Spot> findPasture(Species species, double x, double z, RandomGenerator random);
 
@@ -24,6 +32,14 @@ public interface Land {
     boolean canDrink(HerdAnimal animal);
 
     boolean canEat(HerdAnimal animal);
+
+    /**
+     * Whether a hunter can walk up to its prey. Only asked when one of them is under a roof, where the
+     * heights of the surface say nothing.
+     */
+    default boolean canWalkIndoors(HerdAnimal hunter, HerdAnimal prey) {
+        return false;
+    }
 
     /** The height at which an animal stands on this column, or NaN when it cannot or must not go there. */
     double height(int x, int z);

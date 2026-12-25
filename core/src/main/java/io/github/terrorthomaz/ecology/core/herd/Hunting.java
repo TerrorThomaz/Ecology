@@ -24,12 +24,12 @@ final class Hunting {
         return prey == Species.COW ? 5 : 3;
     }
 
-    static Herd closestPreyHerd(Herd pack, Collection<Herd> herds) {
+    static Herd closestPreyHerd(Herd pack, Collection<Herd> herds, long now) {
         Herd closest = null;
         double closestDistance = SCENT;
         for (Herd herd : herds) {
             double distance = Math.hypot(herd.x - pack.x, herd.z - pack.z);
-            if (!herd.species.isPredator() && herd.huntable && distance < closestDistance) {
+            if (!herd.species.isPredator() && herd.huntable && now >= herd.outOfReachUntil && distance < closestDistance) {
                 closest = herd;
                 closestDistance = distance;
             }
@@ -42,7 +42,9 @@ final class Hunting {
         double away = Math.hypot(animal.x - pack.x, animal.z - pack.z);
         double alone = Math.hypot(animal.x - animal.herd.x, animal.z - animal.herd.z);
         boolean guarded = animal.species == Species.COW && animal.young && animal.herd.size > animal.herd.young;
-        return away - 1.5 * alone - (animal.young && !guarded ? 10 : 0);
+        // Cows with calves fight back, so a pack prefers almost anything else.
+        double danger = animal.species == Species.COW && animal.herd.young > 0 ? 15 : 0;
+        return away - 1.5 * alone - (animal.young && !guarded ? 10 : 0) + danger;
     }
 
     static void start(Herd pack, HerdAnimal prey, long now) {

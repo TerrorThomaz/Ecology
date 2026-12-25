@@ -33,6 +33,8 @@ public final class Herd {
 
     /** Whether predators may go after any of its members. */
     boolean huntable;
+    /** Until then predators ignore it, because they found no way in. */
+    long outOfReachUntil;
 
     /** The animal a pack is after. */
     HerdAnimal prey;
@@ -57,6 +59,8 @@ public final class Herd {
     /** The same for water, kept apart so that a dry place does not stop a herd from finding grass. */
     long noWaterTripsUntil;
     Spot knownWater;
+    /** Where a thirsty herd is heading in several legs, because the water is far away. */
+    Spot farWater;
     /** When a thirsty member last reached the water on this trip, or 0. */
     long drankAt;
     /** Whether the destination is a place where a member drank, instead of just some water. */

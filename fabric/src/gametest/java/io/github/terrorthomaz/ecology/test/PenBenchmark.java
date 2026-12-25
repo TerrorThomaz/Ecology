@@ -15,6 +15,7 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.gamerules.GameRules;
 
@@ -24,17 +25,23 @@ import net.minecraft.world.level.gamerules.GameRules;
  */
 public final class PenBenchmark implements ModInitializer {
     private static final int SIZE = 10;
+    /** Where the animals without a fence around them are tied. */
+    private static final int POST = 3;
     private static final int APART = 40;
     private static final int DAY = 24_000;
     private static final int DAYS = 6;
 
-    private record Kind(EntityType<? extends Mob> type, int animals, boolean water) {
+    private record Kind(EntityType<? extends Mob> type, int animals, boolean water, boolean tied) {
+        Kind(EntityType<? extends Mob> type, int animals, boolean water) {
+            this(type, animals, water, false);
+        }
     }
 
     private static final List<Kind> KINDS = List.of(
             new Kind(EntityTypes.SHEEP, 4, true), new Kind(EntityTypes.SHEEP, 8, true),
             new Kind(EntityTypes.SHEEP, 16, true), new Kind(EntityTypes.COW, 8, true),
-            new Kind(EntityTypes.PIG, 8, true), new Kind(EntityTypes.SHEEP, 4, false));
+            new Kind(EntityTypes.PIG, 8, true), new Kind(EntityTypes.SHEEP, 4, false),
+            new Kind(EntityTypes.SHEEP, 1, true, true), new Kind(EntityTypes.COW, 1, true, true));
 
     private final List<List<Mob>> pens = new ArrayList<>();
     private int ticks = -200;
@@ -58,7 +65,7 @@ public final class PenBenchmark implements ModInitializer {
             server.getGameRules().set(GameRules.SPAWN_MOBS, false, server);
             TestPlayer.join(level, "farmer", APART, HerdBenchmark.ground(level, APART, 25), 25);
             for (int pen = 0; pen < KINDS.size(); pen++) {
-                build(level, corner(level, pen), KINDS.get(pen).water);
+                build(level, corner(level, pen), KINDS.get(pen));
             }
         }
         if (ticks == 0) {
@@ -77,15 +84,18 @@ public final class PenBenchmark implements ModInitializer {
         }
     }
 
-    private static void build(ServerLevel level, BlockPos corner, boolean water) {
+    private static void build(ServerLevel level, BlockPos corner, Kind kind) {
         for (int x = -1; x <= SIZE; x++) {
             for (int z = -1; z <= SIZE; z++) {
-                if (x == -1 || z == -1 || x == SIZE || z == SIZE) {
+                if (!kind.tied && (x == -1 || z == -1 || x == SIZE || z == SIZE)) {
                     level.setBlockAndUpdate(corner.offset(x, 0, z), Blocks.OAK_FENCE.defaultBlockState());
                 }
             }
         }
-        if (water) {
+        if (kind.tied) {
+            level.setBlockAndUpdate(corner.offset(POST, 0, POST), Blocks.OAK_FENCE.defaultBlockState());
+        }
+        if (kind.water) {
             level.setBlockAndUpdate(corner.offset(SIZE / 2, -1, SIZE / 2), Blocks.WATER.defaultBlockState());
         }
     }
@@ -97,6 +107,9 @@ public final class PenBenchmark implements ModInitializer {
             mob.setPos(corner.getX() + 1.5 + i % 4 * 2, corner.getY(), corner.getZ() + 1.5 + i / 4 * 2);
             mob.setPersistenceRequired();
             level.addFreshEntity(mob);
+            if (kind.tied) {
+                mob.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(level, corner.offset(POST, 0, POST)), true);
+            }
             animals.add(mob);
         }
         return animals;
@@ -112,8 +125,8 @@ public final class PenBenchmark implements ModInitializer {
         List<Mob> alive = animals.stream().filter(Entity::isAlive).toList();
         List<HerdAnimal> views = alive.stream().map(EcologyMod.herds()::find).toList();
         EcologyMod.LOGGER.info(String.format(Locale.ROOT,
-                "[pens] day %d, %d %s, %s: %d alive, average health %.1f, hunger %.2f, thirst %.2f, %d blocks of grass",
-                ticks / DAY, kind.animals, kind.type.toShortString(), kind.water ? "water" : "no water", alive.size(),
+                "[pens] day %d, %d %s%s, %s: %d alive, average health %.1f, hunger %.2f, thirst %.2f, %d blocks of grass",
+                ticks / DAY, kind.animals, kind.type.toShortString(), kind.tied ? " on a leash" : "", kind.water ? "water" : "no water", alive.size(),
                 alive.stream().mapToDouble(Mob::getHealth).average().orElse(0),
                 views.stream().mapToDouble(animal -> animal.needs().hunger()).average().orElse(0),
                 views.stream().mapToDouble(animal -> animal.needs().thirst()).average().orElse(0), grass));

@@ -23,7 +23,6 @@ final class HerdGoal extends Goal {
     private final PathfinderMob mob;
     private final HerdAnimal animal;
     private final Herds herds;
-    /** For grazers this is Minecraft's own eating, with its rules about changing the ground. */
     private final Goal eating;
     private final Goal fighting;
     /** The one that is busy with the current order, or null for a walk. */
@@ -35,9 +34,14 @@ final class HerdGoal extends Goal {
         this.mob = mob;
         this.animal = animal;
         this.herds = herds;
-        this.eating = animal.species() == Species.PIG ? new RootGoal(mob) : new EatBlockGoal(mob);
+        this.eating = eating(mob, animal);
         this.fighting = new FightGoal(mob, animal);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
+    }
+
+    /** For grazers this is Minecraft's own eating, with its rules about changing the ground. */
+    static Goal eating(PathfinderMob mob, HerdAnimal animal) {
+        return animal.species() == Species.PIG ? new RootGoal(mob) : new EatBlockGoal(mob);
     }
 
     @Override

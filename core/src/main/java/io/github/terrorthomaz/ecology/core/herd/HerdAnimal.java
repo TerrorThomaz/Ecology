@@ -98,7 +98,7 @@ public final class HerdAnimal {
         this.weak = weak;
     }
 
-    /** Reports whether predators may choose this animal. Animals that belong to someone are left alone. */
+    /** Reports whether predators may choose this animal. */
     public void setMayBeHunted(boolean mayBeHunted) {
         this.mayBeHunted = mayBeHunted;
     }

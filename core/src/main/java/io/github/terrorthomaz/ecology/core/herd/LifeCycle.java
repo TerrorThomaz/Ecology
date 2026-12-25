@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.random.RandomGenerator;
 
 /**
- * Birth, hunger that hurts, and recovery. Farm animals behind a fence feel hunger and thirst like wild ones,
+ * Birth, hunger that hurts, and recovery. Animals that someone keeps feel hunger and thirst like wild ones,
  * but their owner decides about breeding, and they do not count as wildlife.
  */
 final class LifeCycle {
@@ -22,14 +22,12 @@ final class LifeCycle {
     private static final int FENCE_MEMORY = 6_000;
 
     private final Populations populations;
-    private final boolean namedNeverStarve;
     private final HerdPlanner planner;
     private final RandomGenerator random;
     private List<LifeEvent> events = new ArrayList<>();
 
-    LifeCycle(Populations populations, boolean namedNeverStarve, HerdPlanner planner, RandomGenerator random) {
+    LifeCycle(Populations populations, HerdPlanner planner, RandomGenerator random) {
         this.populations = populations;
-        this.namedNeverStarve = namedNeverStarve;
         this.planner = planner;
         this.random = random;
     }
@@ -78,9 +76,7 @@ final class LifeCycle {
             animal.suffering += elapsed;
             if (animal.suffering >= HURTS_EVERY) {
                 animal.suffering = 0;
-                if (!namedNeverStarve || !animal.marked) {
-                    tell(needs.thirst() >= 1 ? LifeEvent.Kind.THIRST : LifeEvent.Kind.HUNGER, animal);
-                }
+                tell(needs.thirst() >= 1 ? LifeEvent.Kind.THIRST : LifeEvent.Kind.HUNGER, animal);
             }
             return;
         }

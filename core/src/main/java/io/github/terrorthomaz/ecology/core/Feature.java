@@ -13,7 +13,9 @@ public enum Feature {
     /** Tamed wolves getting hungry and thirsty. Works only together with needs. */
     PET_NEEDS("pet_needs"),
     /** Animals and plants changing the land. */
-    LIVING_LAND("living_land");
+    LIVING_LAND("living_land"),
+    /** Old trees dying, but only those that the living land planted itself. */
+    TREE_DEATH("tree_death");
 
     private final String key;
 

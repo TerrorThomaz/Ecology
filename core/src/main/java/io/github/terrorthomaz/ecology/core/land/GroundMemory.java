@@ -23,9 +23,18 @@ public final class GroundMemory {
     private static final float FORGOTTEN = 0.5F;
     private static final int GRAZED_GROUND_RESTS = 2 * DAY;
     private static final int DUNG_WORKS = DAY / 2;
+    /** In days. Each tree has its own age, so that they do not all die together. */
+    static final int YOUNGEST_DEATH = 20;
+    static final int OLDEST_DEATH = 40;
+    /** How long a dead trunk stands. */
+    private static final int TRUNK_STANDS = 3 * DAY;
 
     private enum Kind {
-        WORN, TRAIL, GRAZED, DUNG, SEEDLING
+        WORN, TRAIL, GRAZED, DUNG, SEEDLING, TREE, DEAD_TREE;
+
+        boolean isTree() {
+            return this == SEEDLING || this == TREE || this == DEAD_TREE;
+        }
     }
 
     /** What a step does to the ground. */
@@ -42,15 +51,23 @@ public final class GroundMemory {
         /** Dung has made the ground fertile. */
         PLANT_SPROUTS,
         /** The young tree is still remembered. The adapter forgets it when it is gone. */
-        SEEDLING_STANDS
+        SEEDLING_STANDS,
+        /** The tree has reached its age. It is remembered until the adapter lets it die or forgets it. */
+        TREE_IS_OLD,
+        /** The bare trunk has stood long enough. It is remembered until the adapter forgets it. */
+        TRUNK_FALLS
     }
 
-    /** One change to make. The height is that of the ground, or of the plant for a seedling. */
+    /** One change to make. The height is that of the ground, or of the lowest part of the plant for a tree. */
     public record Due(Change change, int x, int y, int z) {
     }
 
-    /** One column of the chunk as it is written to disk. */
-    public record Saved(int column, int y, String kind, float wear, long at) {
+    /**
+     * One column of the chunk as it is written to disk.
+     *
+     * @param logs the size of the tree when it had just grown, or 0
+     */
+    public record Saved(int column, int y, String kind, float wear, long at, int logs) {
     }
 
     private static final class Patch {
@@ -58,6 +75,7 @@ public final class GroundMemory {
         private Kind kind = Kind.WORN;
         private float wear;
         private long at;
+        private int logs;
 
         private float wearAt(long now) {
             return (float) (wear * Math.pow(0.5, Math.max(0, now - at) / HALF_LIFE));
@@ -73,13 +91,15 @@ public final class GroundMemory {
             patch.kind = Kind.valueOf(column.kind);
             patch.wear = column.wear;
             patch.at = column.at;
+            patch.logs = column.logs;
             patches.put(column.column, patch);
         }
     }
 
     public List<Saved> save() {
         return patches.entrySet().stream().map(entry -> new Saved(entry.getKey(), entry.getValue().y,
-                entry.getValue().kind.name(), entry.getValue().wear, entry.getValue().at)).toList();
+                entry.getValue().kind.name(), entry.getValue().wear, entry.getValue().at,
+                entry.getValue().logs)).toList();
     }
 
     public int trails() {
@@ -88,6 +108,10 @@ public final class GroundMemory {
 
     public int seedlings() {
         return count(Kind.SEEDLING);
+    }
+
+    public int trees() {
+        return count(Kind.TREE) + count(Kind.DEAD_TREE);
     }
 
     private int count(Kind kind) {
@@ -100,10 +124,10 @@ public final class GroundMemory {
 
     /** An animal on its way somewhere stepped on this ground. */
     public Step step(int x, int y, int z, long now) {
-        Patch patch = at(x, y, z);
-        if (patch.kind == Kind.SEEDLING) {
+        if (isTree(x, z)) {
             return Step.NOTHING;
         }
+        Patch patch = at(x, y, z);
         // A cap, or a busy trail would take weeks to disappear.
         patch.wear = Math.min(2 * BARE, patch.wearAt(now) + 1);
         patch.at = now;
@@ -123,8 +147,11 @@ public final class GroundMemory {
 
     /** An animal ate the grass down to the soil. */
     public void grazed(int x, int y, int z, long now) {
+        if (isTree(x, z)) {
+            return;
+        }
         Patch patch = at(x, y, z);
-        if (patch.kind == Kind.TRAIL || patch.kind == Kind.SEEDLING) {
+        if (patch.kind == Kind.TRAIL) {
             return;
         }
         patch.wear = patch.wearAt(now);
@@ -155,28 +182,60 @@ public final class GroundMemory {
         return patch != null && patch.kind == Kind.SEEDLING && patch.y == y;
     }
 
+    /** The young tree has become a tree of this many logs. */
+    public void grown(int x, int z, int logs) {
+        Patch patch = patches.get(column(x, z));
+        patch.kind = Kind.TREE;
+        patch.logs = logs;
+    }
+
+    /** How many logs the tree had when it had just grown. With more or fewer now, a player has worked on it. */
+    public int logs(int x, int z) {
+        return patches.get(column(x, z)).logs;
+    }
+
+    /** The tree has lost its leaves. */
+    public void died(int x, int z, long now) {
+        Patch patch = patches.get(column(x, z));
+        patch.kind = Kind.DEAD_TREE;
+        patch.at = now;
+    }
+
+    private boolean isTree(int x, int z) {
+        Patch patch = patches.get(column(x, z));
+        return patch != null && patch.kind.isTree();
+    }
+
+    private static int lifespan(int x, int z) {
+        return DAY * YOUNGEST_DEATH + Math.floorMod(x * 73_856_093 ^ z * 19_349_663, DAY * (OLDEST_DEATH - YOUNGEST_DEATH));
+    }
+
     public void forget(int x, int z) {
         patches.remove(column(x, z));
     }
 
-    /** What is due by now. Everything but seedlings is forgotten at the same time. */
+    /** What is due by now. Everything but trees is forgotten at the same time. */
     public List<Due> recover(int chunkX, int chunkZ, long now) {
         List<Due> due = new ArrayList<>();
         for (Iterator<Map.Entry<Integer, Patch>> all = patches.entrySet().iterator(); all.hasNext(); ) {
             Map.Entry<Integer, Patch> entry = all.next();
             Patch patch = entry.getValue();
+            int x = 16 * chunkX + entry.getKey() % 16;
+            int z = 16 * chunkZ + entry.getKey() / 16;
             Change change = switch (patch.kind) {
                 case TRAIL -> patch.wearAt(now) < OVERGROWN ? Change.TRAIL_REGROWS : null;
                 case GRAZED -> now - patch.at >= GRAZED_GROUND_RESTS ? Change.GRASS_REGROWS : null;
                 case DUNG -> now - patch.at >= DUNG_WORKS ? Change.PLANT_SPROUTS : null;
                 case SEEDLING -> Change.SEEDLING_STANDS;
+                case TREE -> now - patch.at >= lifespan(x, z) ? Change.TREE_IS_OLD : null;
+                case DEAD_TREE -> now - patch.at >= TRUNK_STANDS ? Change.TRUNK_FALLS : null;
                 case WORN -> null;
             };
             if (change != null) {
-                due.add(new Due(change, 16 * chunkX + entry.getKey() % 16, patch.y, 16 * chunkZ + entry.getKey() / 16));
+                due.add(new Due(change, x, patch.y, z));
             }
             boolean faded = patch.kind == Kind.WORN && patch.wearAt(now) < FORGOTTEN;
-            if (faded || change != null && change != Change.SEEDLING_STANDS) {
+            if (faded || change != null && !patch.kind.isTree()) {
                 all.remove();
             }
         }

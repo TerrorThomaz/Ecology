@@ -38,9 +38,14 @@ final class Nature {
     static boolean isWild(ServerLevel level, BlockPos centre, int radius, int above) {
         BlockPos from = centre.offset(-radius, -1, -radius);
         BlockPos to = centre.offset(radius, above, radius);
-        return isReady(level, from) && isReady(level, to)
-                && isReady(level, new BlockPos(from.getX(), 0, to.getZ())) && isReady(level, new BlockPos(to.getX(), 0, from.getZ()))
+        return isReady(level, centre, radius)
                 && BlockPos.betweenClosedStream(from, to).allMatch(pos -> isNatural(level.getBlockState(pos)));
+    }
+
+    /** Whether all the land within this distance is loaded. Only for distances of less than a chunk. */
+    static boolean isReady(ServerLevel level, BlockPos centre, int radius) {
+        return isReady(level, centre.offset(-radius, 0, -radius)) && isReady(level, centre.offset(radius, 0, radius))
+                && isReady(level, centre.offset(-radius, 0, radius)) && isReady(level, centre.offset(radius, 0, -radius));
     }
 
     static boolean isReady(ServerLevel level, BlockPos pos) {

@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.terrorthomaz.ecology.EcologyMod;
 import io.github.terrorthomaz.ecology.core.land.GroundMemory;
+import io.github.terrorthomaz.ecology.core.land.GroundMemory.Change;
 import io.github.terrorthomaz.ecology.core.land.GroundMemory.Due;
 import io.github.terrorthomaz.ecology.core.land.GroundMemory.Saved;
 import io.github.terrorthomaz.ecology.core.land.GroundMemory.Step;
@@ -40,7 +41,8 @@ public final class LivingLand {
             Codec.INT.fieldOf("y").forGetter(Saved::y),
             Codec.STRING.fieldOf("kind").forGetter(Saved::kind),
             Codec.FLOAT.fieldOf("wear").forGetter(Saved::wear),
-            Codec.LONG.fieldOf("at").forGetter(Saved::at)
+            Codec.LONG.fieldOf("at").forGetter(Saved::at),
+            Codec.INT.optionalFieldOf("logs", 0).forGetter(Saved::logs)
     ).apply(saved, Saved::new));
     private static final AttachmentType<GroundMemory> GROUND = AttachmentRegistry.createPersistent(
             Identifier.fromNamespaceAndPath(EcologyMod.MOD_ID, "ground"),
@@ -48,18 +50,28 @@ public final class LivingLand {
 
     private static final int BETWEEN_SEEDS = 40;
     private static final int TREES_PER_DAY = 4;
+    /** A few more than are planted, so that a forest can catch up after a long absence. */
+    private static final int DEATHS_PER_DAY = 6;
     private static final int TRAIL_BLOCKS_PER_DAY = 150;
     private static final int MEALS_PER_DUNG = 6;
+    /** Trees do not vanish in front of someone. */
+    private static final double OUT_OF_SIGHT = 32;
     /** Trails stop this far from anything a player built. */
     private static final int TRAIL_DISTANCE = 4;
 
+    private final boolean treesDie;
     private final Forest forest = new Forest(TREES_PER_DAY);
     private final Map<ServerLevel, LevelGround> levels = new HashMap<>();
 
     /** The chunks with something to remember take turns. */
     private static final class LevelGround {
         private final Deque<LevelChunk> chunks = new ArrayDeque<>();
+        private final RegionBudget deaths = new RegionBudget(DEATHS_PER_DAY);
         private final RegionBudget trails = new RegionBudget(TRAIL_BLOCKS_PER_DAY);
+    }
+
+    public LivingLand(boolean treesDie) {
+        this.treesDie = treesDie;
     }
 
     public void register() {
@@ -81,13 +93,14 @@ public final class LivingLand {
     }
 
     /** What animals and trees are changing in the loaded part of a dimension. */
-    public record Summary(int trails, int seedlings) {
+    public record Summary(int trails, int seedlings, int trees) {
     }
 
     public Summary summary(ServerLevel level) {
         List<GroundMemory> loaded = ground(level).chunks.stream().map(chunk -> chunk.getAttached(GROUND)).toList();
         return new Summary(loaded.stream().mapToInt(GroundMemory::trails).sum(),
-                loaded.stream().mapToInt(GroundMemory::seedlings).sum());
+                loaded.stream().mapToInt(GroundMemory::seedlings).sum(),
+                loaded.stream().mapToInt(GroundMemory::trees).sum());
     }
 
     /** What is remembered about the chunk of this block. Only for loaded land. */
@@ -151,6 +164,7 @@ public final class LivingLand {
                 case GRASS_REGROWS -> growGrass(level, pos, level.getBlockState(pos).is(Blocks.DIRT));
                 case PLANT_SPROUTS -> sprout(level, pos);
                 case SEEDLING_STANDS -> checkSeedling(level, pos, memory);
+                case TREE_IS_OLD, TRUNK_FALLS -> age(level, pos, memory, change.change() == Change.TRUNK_FALLS, now);
             }
         }
         if (!due.isEmpty()) {
@@ -183,16 +197,47 @@ public final class LivingLand {
     }
 
     private static void checkSeedling(ServerLevel level, BlockPos pos, GroundMemory memory) {
-        if (!level.getBlockState(pos).is(BlockTags.SAPLINGS)) {
+        if (!Nature.isReady(level, pos, OldTree.REACH)) {
+            return;
+        }
+        OldTree tree = OldTree.at(level, pos);
+        if (tree != null) {
+            memory.grown(pos.getX(), pos.getZ(), tree.size());
+        } else if (!level.getBlockState(pos).is(BlockTags.SAPLINGS)) {
             memory.forget(pos.getX(), pos.getZ());
-        } else if (Nature.isReady(level, pos.offset(Forest.FROM_BUILDINGS, 0, Forest.FROM_BUILDINGS))
-                && Nature.isReady(level, pos.offset(-Forest.FROM_BUILDINGS, 0, -Forest.FROM_BUILDINGS))
-                && Nature.isReady(level, pos.offset(-Forest.FROM_BUILDINGS, 0, Forest.FROM_BUILDINGS))
-                && Nature.isReady(level, pos.offset(Forest.FROM_BUILDINGS, 0, -Forest.FROM_BUILDINGS))
+        } else if (Nature.isReady(level, pos, Forest.FROM_BUILDINGS)
                 && !Nature.isWild(level, pos, Forest.FROM_BUILDINGS, Forest.TREE_HEIGHT)) {
             // Someone has started to build next to it, and the tree would grow into the house.
             level.removeBlock(pos, false);
             memory.forget(pos.getX(), pos.getZ());
+        }
+    }
+
+    /**
+     * An old tree first loses its leaves, and days later the trunk goes too. Only trees that the land planted come
+     * here, and one that a player has built around, cut or added to is left alone for good.
+     */
+    private void age(ServerLevel level, BlockPos pos, GroundMemory memory, boolean trunkFalls, long now) {
+        RegionBudget budget = ground(level).deaths;
+        boolean isWatched = level.players().stream().anyMatch(
+                player -> Math.hypot(player.getX() - pos.getX(), player.getZ() - pos.getZ()) < OUT_OF_SIGHT);
+        if (!treesDie || isWatched || !Nature.isReady(level, pos, OldTree.REACH)
+                || !trunkFalls && !budget.hasLeft(pos.getX(), pos.getZ(), now)) {
+            return;
+        }
+        OldTree tree = OldTree.at(level, pos);
+        if (tree == null || tree.size() != memory.logs(pos.getX(), pos.getZ()) || !tree.isWild()) {
+            memory.forget(pos.getX(), pos.getZ());
+        } else if (trunkFalls) {
+            tree.fall();
+            memory.forget(pos.getX(), pos.getZ());
+            if (level.getBlockState(pos.below()).is(Blocks.DIRT)) {
+                memory.grazed(pos.getX(), pos.getY() - 1, pos.getZ(), now);
+            }
+        } else {
+            tree.loseLeaves();
+            memory.died(pos.getX(), pos.getZ(), now);
+            budget.use(pos.getX(), pos.getZ());
         }
     }
 

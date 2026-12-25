@@ -64,7 +64,8 @@ final class EcologyCommand {
             return "";
         }
         LivingLand.Summary land = EcologyMod.livingLand().summary(source.getLevel());
-        return "\nLand around the players: " + land.trails() + " blocks of animal trails, " + land.seedlings() + " wild young trees";
+        return "\nLand around the players: " + land.trails() + " blocks of animal trails, " + land.seedlings() + " wild young trees, "
+                + land.trees() + " grown ones";
     }
 
     private static int toggleWatch(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

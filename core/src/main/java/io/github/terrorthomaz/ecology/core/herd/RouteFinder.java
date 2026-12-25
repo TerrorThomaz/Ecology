@@ -59,6 +59,15 @@ final class RouteFinder {
      * @param deepestDrop how far an animal may jump down; more than one block is a way without return
      */
     List<Spot> find(double fromX, double fromZ, Spot goal, boolean toWater, double deepestDrop) {
+        return find(fromX, fromZ, goal, toWater, deepestDrop, 3);
+    }
+
+    /** Whether there is a way between two animals, right up to the second one. */
+    boolean isConnected(double fromX, double fromZ, double toX, double toZ) {
+        return find(fromX, fromZ, new Spot(toX, toZ), false, 0, 1) != null;
+    }
+
+    private List<Spot> find(double fromX, double fromZ, Spot goal, boolean toWater, double deepestDrop, double closeEnough) {
         int startX = (int) Math.floor(fromX);
         int startZ = (int) Math.floor(fromZ);
         prepare(startX, startZ);
@@ -84,7 +93,7 @@ final class RouteFinder {
             int column = here % SIZE;
             int row = here / SIZE;
             boolean arrived = toWater ? isShore(here, column, row)
-                    : kinds[here] == LAND && Math.hypot(originX + column - goalX, originZ + row - goalZ) < 3;
+                    : kinds[here] == LAND && Math.hypot(originX + column - goalX, originZ + row - goalZ) < closeEnough;
             if (arrived && toWater && !isCalm(column, row)) {
                 if (poorShore < 0) {
                     poorShore = here;

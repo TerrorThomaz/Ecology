@@ -41,7 +41,7 @@ public final class FarmBenchmark implements ModInitializer {
     private static final int APART = 400;
 
     private enum Kind {
-        FENCE, FENCE_ON_A_SLOPE, WALL, SUNKEN, HEDGE, OPEN_GATE, NAME_TAGS, NOTHING
+        FENCE, FENCE_ON_A_SLOPE, WALL, SUNKEN, HEDGE, OPEN_GATE, BARN, OPEN_BARN, NAME_TAGS, NOTHING
     }
 
     private static final class Farm {
@@ -157,6 +157,7 @@ public final class FarmBenchmark implements ModInitializer {
             case FENCE, FENCE_ON_A_SLOPE, OPEN_GATE -> Blocks.OAK_FENCE;
             case WALL -> Blocks.COBBLESTONE_WALL;
             case HEDGE -> Blocks.OAK_LEAVES;
+            case BARN, OPEN_BARN -> Blocks.OAK_PLANKS;
             default -> null;
         };
         for (int dx = -SIZE; dx <= SIZE; dx++) {
@@ -176,6 +177,23 @@ public final class FarmBenchmark implements ModInitializer {
                         level.setBlockAndUpdate(feet.above(), state);
                     }
                     level.setBlockAndUpdate(feet, state);
+                }
+            }
+        }
+        if (farm.kind == Kind.BARN || farm.kind == Kind.OPEN_BARN) {
+            for (int dx = -SIZE; dx <= SIZE; dx++) {
+                for (int dz = -SIZE; dz <= SIZE; dz++) {
+                    boolean edge = Math.abs(dx) == SIZE || Math.abs(dz) == SIZE;
+                    for (int y = floor; y <= floor + 3; y++) {
+                        Block block = edge || y == floor + 3 ? Blocks.OAK_PLANKS : Blocks.AIR;
+                        level.setBlockAndUpdate(farm.centre.offset(dx, 0, dz).atY(y), block.defaultBlockState());
+                    }
+                }
+            }
+            if (farm.kind == Kind.OPEN_BARN) {
+                for (int dz = 0; dz < 2; dz++) {
+                    level.setBlockAndUpdate(farm.centre.offset(SIZE, 0, dz).atY(floor), Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(farm.centre.offset(SIZE, 0, dz).atY(floor + 1), Blocks.AIR.defaultBlockState());
                 }
             }
         }
@@ -199,6 +217,10 @@ public final class FarmBenchmark implements ModInitializer {
         level.getEntitiesOfClass(Animal.class, new AABB(farm.centre).inflate(200, 400, 200)).forEach(Entity::discard);
         for (int i = 0; i < SHEEP; i++) {
             Mob sheep = add(level, EntityTypes.SHEEP, farm.centre.offset(i % 3 * 2 - 2, 0, i / 3 * 2 - 1));
+            if (farm.kind == Kind.BARN || farm.kind == Kind.OPEN_BARN) {
+                // On the floor instead of the roof.
+                sheep.setPos(sheep.getX(), sheep.getY() - 4, sheep.getZ());
+            }
             if (farm.kind == Kind.NAME_TAGS) {
                 sheep.setCustomName(Component.literal("Dolly"));
             }

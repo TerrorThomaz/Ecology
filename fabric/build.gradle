@@ -20,7 +20,7 @@ loom {
     }
 }
 
-// Read when a benchmark run is configured: -Pbenchmark=soak or farms, -PbenchmarkSeed for another world,
+// Read when a benchmark run is configured: -Pbenchmark=soak, dry, farms or pens, -PbenchmarkSeed for another world,
 // -PbenchmarkDays for a longer soak,
 // and -PbenchmarkDir to keep runs apart.
 def benchmarkMode = providers.gradleProperty('benchmark').getOrElse('scale')
@@ -73,7 +73,7 @@ loom.runs {
 tasks.named('runBenchmark') {
     def folder = layout.buildDirectory.dir("run/${benchmarkDir}").get().asFile
     // Flat land makes runs comparable. The other runs need real hills and water.
-    def world = benchmarkMode == 'scale' ? 'flat' : 'normal'
+    def world = benchmarkMode in ['scale', 'pens'] ? 'flat' : 'normal'
     doFirst {
         folder.mkdirs()
         new File(folder, 'eula.txt').text = 'eula=true\n'

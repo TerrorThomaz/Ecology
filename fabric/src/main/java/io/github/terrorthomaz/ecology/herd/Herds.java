@@ -9,6 +9,7 @@ import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
 import io.github.terrorthomaz.ecology.core.herd.HerdScheduler;
 import io.github.terrorthomaz.ecology.core.herd.HerdWorld;
+import io.github.terrorthomaz.ecology.core.herd.KnownWaters;
 import io.github.terrorthomaz.ecology.core.herd.Needs;
 import io.github.terrorthomaz.ecology.core.herd.Populations;
 import io.github.terrorthomaz.ecology.core.herd.Populations.RegionKey;
@@ -28,6 +29,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -98,6 +100,10 @@ public final class Herds {
             // The first hit can also be the last.
             hurt(victim, source);
             died(victim, source);
+            HerdAnimal animal = find(victim);
+            if (animal != null && source.is(DamageTypes.DROWN)) {
+                levels.get(victim.level()).world.drowned(animal);
+            }
             // Minecraft keeps the body for a moment, but the others are done with it.
             if (victim.level() instanceof ServerLevel level) {
                 remove(victim, level, true);
@@ -185,7 +191,8 @@ public final class Herds {
         boolean needs = settings.isEnabled(Feature.NEEDS);
         SavedPopulations saved = needs && settings.isEnabled(Feature.POPULATIONS) ? SavedPopulations.of(level) : null;
         HerdWorld world = new HerdWorld(new LevelLand(level), needs, level.getSeed(),
-                saved == null ? null : saved.populations(), settings.isEnabled(Feature.OWNED_NEVER_STARVE));
+                saved == null ? null : saved.populations(), settings.isEnabled(Feature.NAMED_NEVER_STARVE),
+                saved == null ? new KnownWaters(List.of()) : saved.waters());
         return new LevelHerds(world, new LinkedHashMap<>(), saved);
     }
 

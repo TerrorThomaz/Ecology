@@ -16,12 +16,17 @@ Sheep, cows and pigs live in herds: they get hungry, thirsty and tired, and the 
 rests and moves on together. One that gets too hungry or thirsty sets off by itself, and the others feel
 a soft pull to follow. Cows stand in wide, loose herds. Pigs stay in small, close families and
 dig for roots. Wild wolves live in packs and hunt when they are hungry. One frightened animal alarms its
-herd: sheep bunch up and run, cows guard their calves, and pigs scatter or bite. Tamed, named and fenced-in
-animals are left alone.
+herd: sheep bunch up and run, cows guard their calves, and pigs scatter or bite. Tamed, named, leashed and
+saddled animals are left alone. Animals behind a fence are safe for as long as wolves cannot get in.
 
 Well-fed wild animals have young when there is room, and hunger and thirst can kill them. The mod counts the
 wild animals per region of 256 by 256 blocks. A full region has fewer young, and wolves only have pups where
 there is enough prey. A region where nobody has been for a day or more catches up when someone returns.
+Thirsty herds head for water that other animals have found, or for the nearest river or sea on the map.
+
+Fenced animals get hungry and thirsty too. A field of 10 by 10 blocks of grass with one block of water kept
+eight sheep, cows or pigs healthy in a test of six in-game days. Without water they die within two days.
+Fenced animals only have young when a player feeds them, and they do not count as wildlife.
 Living land comes next, then the server for friends and new species.
 
 ## Layout
@@ -48,6 +53,8 @@ You need Java 25. On Arch and CachyOS that is the `jdk25-openjdk` package.
 | `./gradlew :fabric:runClientGameTest` | Opens the game, joins a test world and takes screenshots |
 | `./gradlew :fabric:runBenchmark` | Measures crowded and spread-out herds on a real server |
 | `./gradlew :fabric:runBenchmark -Pbenchmark=soak` | Follows sheep, cows, pigs and a wolf pack for three in-game days in a natural world; add `-PbenchmarkDays=6` for longer |
+| `./gradlew :fabric:runBenchmark -Pbenchmark=farms` | Leaves hungry wolves outside different kinds of farms |
+| `./gradlew :fabric:runBenchmark -Pbenchmark=pens` | Shows how many animals a fenced field can feed |
 
 The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It also needs
 [Fabric API](https://modrinth.com/mod/fabric-api).
@@ -57,8 +64,8 @@ The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It 
 The first start creates these files in `config/ecology`. Changes apply after a restart.
 
 - `features.json` switches a whole feature off: `needs`, `herding`, `food_chain`, `populations` or
-  `living_land`. Set `owned_never_starve` to `false` to let named, leashed, saddled and fenced-in animals die of
-  hunger and thirst too.
+  `living_land`. Set `named_never_starve` to `false` to let named, leashed and saddled animals die of hunger and
+  thirst too.
 - `species/sheep.json`, `cow.json`, `pig.json` and `wolf.json` switch one animal off. With `wolf.json` off, wild wolves
   behave as in unmodded Minecraft.
 

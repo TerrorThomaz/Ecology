@@ -37,6 +37,7 @@ public final class HerdWorld {
     private final HerdPlanner planner;
     /** Null when populations are switched off. */
     private final LifeCycle life;
+    private final KnownWaters waters;
     private final Set<HerdAnimal> animals = new LinkedHashSet<>();
     private final Map<AreaKey, PriorityQueue<HerdAnimal>> areas = new LinkedHashMap<>();
     private final Grid grid = new Grid();
@@ -46,16 +47,18 @@ public final class HerdWorld {
 
     /** Herds without births and deaths. */
     public HerdWorld(Land land, boolean needsEnabled, long seed) {
-        this(land, needsEnabled, seed, null, true);
+        this(land, needsEnabled, seed, null, true, new KnownWaters(List.of()));
     }
 
     /** @param populations the counts to keep up to date, or null to leave out births and deaths */
-    public HerdWorld(Land land, boolean needsEnabled, long seed, Populations populations, boolean ownedNeverStarve) {
+    public HerdWorld(Land land, boolean needsEnabled, long seed, Populations populations, boolean namedNeverStarve,
+                     KnownWaters waters) {
         this.land = land;
         this.needsEnabled = needsEnabled;
         this.random = new SplittableRandom(seed);
-        this.planner = new HerdPlanner(land, populations, random);
-        this.life = populations == null ? null : new LifeCycle(populations, ownedNeverStarve, planner, random);
+        this.planner = new HerdPlanner(land, populations, waters, random);
+        this.waters = waters;
+        this.life = populations == null ? null : new LifeCycle(populations, namedNeverStarve, planner, random);
     }
 
     public void add(HerdAnimal animal, long now) {
@@ -77,6 +80,17 @@ public final class HerdWorld {
         remove(animal);
         if (life != null) {
             life.died(animal);
+        }
+    }
+
+    /** Reports that an animal drowned, so that herds learn to stay away from there. */
+    public void drowned(HerdAnimal animal) {
+        Spot place = new Spot(animal.x, animal.y, animal.z);
+        waters.drowned(place);
+        for (Herd herd : herds) {
+            if (herd.knownWater != null && herd.knownWater.distanceTo(place.x(), place.z()) < 24) {
+                herd.knownWater = null;
+            }
         }
     }
 
@@ -230,7 +244,10 @@ public final class HerdWorld {
         enqueue(animal);
     }
 
-    private static void drink(HerdAnimal animal, Herd herd, long now) {
+    private void drink(HerdAnimal animal, Herd herd, long now) {
+        if (animal.needs.thirst() > 0.1F && !animal.swimming) {
+            waters.remember(new Spot(animal.x, animal.y, animal.z));
+        }
         if (animal.ownTrip != null) {
             // Whoever comes back from the water has shown the way.
             if (herd.knownWater == null && !animal.swimming) {

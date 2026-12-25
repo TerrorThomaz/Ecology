@@ -7,7 +7,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.random.RandomGenerator;
 
-/** Birth, hunger that hurts, and recovery. Wild animals only, except that anyone can recover. */
+/**
+ * Birth, hunger that hurts, and recovery. Farm animals behind a fence feel hunger and thirst like wild ones,
+ * but their owner decides about breeding, and they do not count as wildlife.
+ */
 final class LifeCycle {
     /** An animal at its limit loses one health point per this many ticks, so a sheep lasts a day. */
     static final int HURTS_EVERY = 3_000;
@@ -15,19 +18,18 @@ final class LifeCycle {
     private static final float WELL_FED = 0.5F;
     /** Changes that happened while nobody was there are only made out of sight. */
     private static final double OUT_OF_SIGHT = 48;
-    /** Looking for a fence is slow, so the result is kept longer for counting than for hurting. */
-    private static final int OWNER_MEMORY = 6_000;
-    private static final int FRESH = 600;
+    /** Looking for a fence is slow, and few animals are fenced in or let out. */
+    private static final int FENCE_MEMORY = 6_000;
 
     private final Populations populations;
-    private final boolean ownedNeverStarve;
+    private final boolean namedNeverStarve;
     private final HerdPlanner planner;
     private final RandomGenerator random;
     private List<LifeEvent> events = new ArrayList<>();
 
-    LifeCycle(Populations populations, boolean ownedNeverStarve, HerdPlanner planner, RandomGenerator random) {
+    LifeCycle(Populations populations, boolean namedNeverStarve, HerdPlanner planner, RandomGenerator random) {
         this.populations = populations;
-        this.ownedNeverStarve = ownedNeverStarve;
+        this.namedNeverStarve = namedNeverStarve;
         this.planner = planner;
         this.random = random;
     }
@@ -48,9 +50,9 @@ final class LifeCycle {
     }
 
     void live(HerdAnimal animal, long elapsed, long now) {
-        boolean owned = isOwned(animal, now, OWNER_MEMORY);
+        boolean owned = isOwned(animal, now);
         populations.move(animal, owned ? null : RegionKey.at(animal.x, animal.z));
-        feelNeeds(animal, elapsed, now);
+        feelNeeds(animal, elapsed);
         if (owned) {
             return;
         }
@@ -64,19 +66,19 @@ final class LifeCycle {
         breed(animal, now);
     }
 
-    private boolean isOwned(HerdAnimal animal, long now, int memory) {
+    private boolean isOwned(HerdAnimal animal, long now) {
         // Nobody keeps wild wolves, so one that cannot get away is trapped, not fenced in.
-        return animal.marked || !animal.species.isPredator() && planner.isEnclosed(animal, now, memory);
+        return animal.marked || !animal.species.isPredator() && planner.isEnclosed(animal, now, FENCE_MEMORY);
     }
 
-    private void feelNeeds(HerdAnimal animal, long elapsed, long now) {
+    private void feelNeeds(HerdAnimal animal, long elapsed) {
         Needs needs = animal.needs;
         if (needs.hunger() >= 1 || needs.thirst() >= 1) {
             animal.recovering = 0;
             animal.suffering += elapsed;
             if (animal.suffering >= HURTS_EVERY) {
                 animal.suffering = 0;
-                if (!ownedNeverStarve || !isOwned(animal, now, FRESH)) {
+                if (!namedNeverStarve || !animal.marked) {
                     tell(needs.thirst() >= 1 ? LifeEvent.Kind.THIRST : LifeEvent.Kind.HUNGER, animal);
                 }
             }

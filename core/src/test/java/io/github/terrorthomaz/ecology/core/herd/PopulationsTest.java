@@ -73,9 +73,10 @@ class PopulationsTest {
         boolean cared = true;
         long now = 1;
 
-        Life(boolean ownedNeverStarve, List<Populations.SavedRegion> saved) {
+        Life(boolean namedNeverStarve, List<Populations.SavedRegion> saved) {
             populations = new Populations(saved, new SplittableRandom(3));
-            world = new HerdWorld(land, true, 1, populations, ownedNeverStarve);
+            world = new HerdWorld(land, true, 1, populations, namedNeverStarve,
+                    new KnownWaters(List.of()));
         }
 
         HerdAnimal add(Species species, double x, double z) {
@@ -170,7 +171,7 @@ class PopulationsTest {
     }
 
     @Test
-    void fencedAnimalsNeitherStarveNorBreedNorCount() {
+    void fencedAnimalsCanStarveButDoNotBreedOrCount() {
         Life life = herd(Species.PIG, 6);
         life.land.fence = 8;
         life.run(20 * DAY);
@@ -178,7 +179,7 @@ class PopulationsTest {
         assertEquals(0, life.populations.count(Species.PIG, 50, 50));
         life.cared = false;
         life.run(3 * DAY);
-        assertEquals(0, life.happened(Kind.HUNGER) + life.happened(Kind.THIRST));
+        assertTrue(life.happened(Kind.THIRST) > 0, "nobody brings them water");
     }
 
     @Test

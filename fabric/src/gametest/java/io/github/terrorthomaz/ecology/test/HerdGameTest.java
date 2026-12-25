@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,6 +22,7 @@ import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -119,14 +121,42 @@ public final class HerdGameTest {
     }
 
     @GameTest(maxTicks = 700, padding = APART)
-    public void hungryWolfLeavesFencedSheepAlone(GameTestHelper helper) {
+    public void hungryWolfLeavesSheepBehindAFenceAlone(GameTestHelper helper) {
         pen(helper);
+        divide(helper);
         summon(helper, "wolf", 0.9F, 0);
-        Sheep sheep = helper.spawn(EntityTypes.SHEEP, new BlockPos(2, 1, 2));
+        Sheep sheep = helper.spawn(EntityTypes.SHEEP, new BlockPos(6, 1, 6));
         helper.runAfterDelay(600, () -> {
             helper.assertTrue(sheep.isAlive() && sheep.getHealth() >= sheep.getMaxHealth(), "the sheep should be unharmed");
             helper.succeed();
         });
+    }
+
+    /**
+     * Only checks that the wolf goes after the sheep. In a space this small it often keeps leaping at the fence next to
+     * the gate, as wolves do in unmodded Minecraft. The farm benchmark follows whole hunts.
+     */
+    @GameTest(maxTicks = 700, padding = APART)
+    public void hungryWolfHuntsSheepBehindAnOpenGate(GameTestHelper helper) {
+        pen(helper);
+        divide(helper);
+        helper.setBlock(new BlockPos(5, 1, 3), Blocks.OAK_FENCE_GATE.defaultBlockState()
+                .setValue(FenceGateBlock.FACING, Direction.EAST).setValue(FenceGateBlock.OPEN, true));
+        // A full pack, because a lone wolf may first walk off to join the wolves of another test.
+        for (int i = 0; i < 3; i++) {
+            summon(helper, "wolf", 0.9F, 0);
+        }
+        HerdAnimal wolf = summon(helper, "wolf", 0.9F, 0);
+        Sheep sheep = helper.spawn(EntityTypes.SHEEP, new BlockPos(6, 1, 6));
+        helper.succeedWhen(() -> helper.assertTrue(wolf.prey() != null && wolf.prey().id() == sheep.getId(),
+                "the wolf should hunt the sheep"));
+    }
+
+    /** A fence through the pen, with the sheep's side to the east. */
+    private static void divide(GameTestHelper helper) {
+        for (int z = 1; z < 7; z++) {
+            helper.setBlock(new BlockPos(5, 1, z), Blocks.OAK_FENCE);
+        }
     }
 
     @GameTest(maxTicks = 100, padding = APART)
@@ -211,7 +241,7 @@ public final class HerdGameTest {
             List<Sheep> flock = helper.getLevel().getEntitiesOfClass(Sheep.class, AABB.ofSize(at(helper), 60, 10, 60));
             helper.assertTrue(flock.stream().anyMatch(Sheep::isBaby), "a lamb should be born, sheep: " + flock.size());
             var populations = EcologyMod.herds().populations(helper.getLevel());
-            Vec3 at = at(helper);
+            Vec3 at = flock.getFirst().position();
             helper.assertTrue(populations.count(Species.SHEEP, at.x, at.z) >= 1, "the sheep should be counted");
         });
     }

@@ -42,6 +42,9 @@ public final class HerdAnimal {
     boolean enclosed;
     long enclosedCheckedAt = Long.MIN_VALUE;
     boolean mayBeHunted = true;
+    /** The last result of a predator's search for a way in. */
+    boolean outOfReach;
+    long reachCheckedAt = Long.MIN_VALUE;
     /** Whether a player has named, leashed or saddled it. */
     boolean marked;
     /** Where it is counted, or null when it is not counted as a wild animal. */

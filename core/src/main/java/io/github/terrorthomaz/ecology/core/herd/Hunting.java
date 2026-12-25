@@ -24,12 +24,12 @@ final class Hunting {
         return prey == Species.COW ? 5 : 3;
     }
 
-    static Herd closestPreyHerd(Herd pack, Collection<Herd> herds) {
+    static Herd closestPreyHerd(Herd pack, Collection<Herd> herds, long now) {
         Herd closest = null;
         double closestDistance = SCENT;
         for (Herd herd : herds) {
             double distance = Math.hypot(herd.x - pack.x, herd.z - pack.z);
-            if (!herd.species.isPredator() && herd.huntable && distance < closestDistance) {
+            if (!herd.species.isPredator() && herd.huntable && now >= herd.outOfReachUntil && distance < closestDistance) {
                 closest = herd;
                 closestDistance = distance;
             }

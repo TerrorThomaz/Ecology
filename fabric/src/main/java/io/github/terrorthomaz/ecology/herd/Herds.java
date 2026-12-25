@@ -14,6 +14,7 @@ import io.github.terrorthomaz.ecology.core.herd.Needs;
 import io.github.terrorthomaz.ecology.core.herd.Pet;
 import io.github.terrorthomaz.ecology.core.herd.Populations;
 import io.github.terrorthomaz.ecology.core.herd.Populations.RegionKey;
+import io.github.terrorthomaz.ecology.land.LivingLand;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,6 +76,8 @@ public final class Herds {
             Identifier.fromNamespaceAndPath(EcologyMod.MOD_ID, "life"), LIFE_CODEC);
 
     private final EcologySettings settings;
+    /** Null when it is switched off. */
+    private final LivingLand livingLand;
     private final HerdScheduler scheduler = new HerdScheduler(BUDGET_NANOS, System::nanoTime);
     private final Pets pets = new Pets();
     private final Map<ServerLevel, LevelHerds> levels = new LinkedHashMap<>();
@@ -85,8 +88,9 @@ public final class Herds {
     private record LevelHerds(HerdWorld world, LevelLand land, Map<PathfinderMob, HerdAnimal> animals, SavedPopulations populations) {
     }
 
-    public Herds(EcologySettings settings) {
+    public Herds(EcologySettings settings, LivingLand livingLand) {
         this.settings = settings;
+        this.livingLand = livingLand;
     }
 
     public void register() {
@@ -161,6 +165,14 @@ public final class Herds {
         }
     }
 
+    /** An animal ate what it found, which also changes the land. */
+    void finishedMeal(Mob mob, HerdAnimal animal) {
+        animal.finishedMeal();
+        if (livingLand != null) {
+            livingLand.ate(mob, animal.species() != Species.PIG);
+        }
+    }
+
     void charge(long nanos) {
         scheduler.charge(nanos);
     }
@@ -213,7 +225,7 @@ public final class Herds {
     private LevelHerds create(ServerLevel level) {
         boolean needs = settings.isEnabled(Feature.NEEDS);
         SavedPopulations saved = needs && settings.isEnabled(Feature.POPULATIONS) ? SavedPopulations.of(level) : null;
-        LevelLand land = new LevelLand(level);
+        LevelLand land = new LevelLand(level, livingLand != null);
         HerdWorld world = new HerdWorld(land, needs, level.getSeed(),
                 saved == null ? null : saved.populations(),
                 saved == null ? new KnownWaters(List.of()) : saved.waters());
@@ -277,6 +289,9 @@ public final class Herds {
         if (now % HerdWorld.REFRESH_TICKS == 0) {
             levels.forEach((level, herds) -> refresh(level, herds, now));
         }
+        if (livingLand != null) {
+            server.getAllLevels().forEach(livingLand::tick);
+        }
         lastReport = scheduler.tick(worlds(), now, started);
         levels.forEach((level, herds) -> LifeEvents.carryOut(level, herds.world.takeLifeEvents()));
         averageNanos += (lastReport.nanos() - averageNanos) / 100;
@@ -296,6 +311,10 @@ public final class Herds {
             double closest = Double.MAX_VALUE;
             for (ServerPlayer player : players) {
                 closest = Math.min(closest, player.distanceToSqr(mob));
+            }
+            boolean onNewBlock = Math.floor(mob.getX()) != Math.floor(animal.x()) || Math.floor(mob.getZ()) != Math.floor(animal.z());
+            if (livingLand != null && onNewBlock && animal.wearsTrail()) {
+                livingLand.step(mob);
             }
             animal.moveTo(mob.getX(), mob.getY(), mob.getZ(), Math.sqrt(closest));
             animal.setSwimming(mob.isInWater());

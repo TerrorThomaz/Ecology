@@ -40,10 +40,12 @@ final class LevelLand implements Land {
     private static final int PASTURE_RADIUS = 6;
 
     private final ServerLevel level;
+    private final boolean hasTrails;
     private final WaterMap waterMap;
     private final BlockPos.MutableBlockPos column = new BlockPos.MutableBlockPos();
 
-    LevelLand(ServerLevel level) {
+    LevelLand(ServerLevel level, boolean hasTrails) {
+        this.hasTrails = hasTrails;
         this.level = level;
         this.waterMap = new WaterMap(level);
     }
@@ -288,5 +290,12 @@ final class LevelLand implements Land {
         column.set(x, 0, z);
         return isReady(column)
                 && isWater(column.setY(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1));
+    }
+
+    @Override
+    public boolean isTrail(int x, int z) {
+        column.set(x, 0, z);
+        return hasTrails && isReady(column) && level.getBlockState(
+                column.setY(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1)).is(Blocks.COARSE_DIRT);
     }
 }

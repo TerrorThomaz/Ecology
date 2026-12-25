@@ -9,7 +9,8 @@
       "io.github.terrorthomaz.ecology.test.FarmBenchmark",
       "io.github.terrorthomaz.ecology.test.PenBenchmark"],
     "fabric-gametest": ["io.github.terrorthomaz.ecology.test.EcologyGameTest",
-      "io.github.terrorthomaz.ecology.test.HerdGameTest"],
+      "io.github.terrorthomaz.ecology.test.HerdGameTest",
+      "io.github.terrorthomaz.ecology.test.LandGameTest"],
     "fabric-client-gametest": ["io.github.terrorthomaz.ecology.test.EcologyClientGameTest"]
   },
   "depends": {

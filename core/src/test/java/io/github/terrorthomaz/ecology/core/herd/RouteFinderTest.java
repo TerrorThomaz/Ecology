@@ -23,6 +23,20 @@ class RouteFinderTest {
     }
 
     @Test
+    void staysOnATrailItMeets() {
+        // A trail along z = 1, with the straight way along z = 0.
+        RouteFinder routes = new RouteFinder(new Meadow(null) {
+            @Override
+            public boolean isTrail(int x, int z) {
+                return z == 1 && x >= 0 && x <= 60;
+            }
+        });
+        List<Spot> route = routes.find(0, 0, new Spot(60, 0), false, 0);
+        long onTrail = route.stream().filter(spot -> spot.z() == 1.5).count();
+        assertTrue(onTrail > 40, onTrail + " of " + route.size() + " steps on the trail");
+    }
+
+    @Test
     void walksAroundACliff() {
         // A wall of ten blocks high with one gap at z = 20.
         RouteFinder routes = on((x, z) -> x == 10 && z != 20 && z != 21 ? 74 : 64);

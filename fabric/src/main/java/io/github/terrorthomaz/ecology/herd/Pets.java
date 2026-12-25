@@ -86,7 +86,7 @@ public final class Pets {
                 continue;
             }
             LifeEvent.Kind kind = pet.live(TURN, wolf.isInSittingPose());
-            if (pet.needs().thirst() > WANTS_WATER && new LevelLand(level).canDrinkAt(wolf.blockPosition())) {
+            if (pet.needs().thirst() > WANTS_WATER && new LevelLand(level, false).canDrinkAt(wolf.blockPosition())) {
                 pet.setNeeds(pet.needs().afterDrink());
             }
             wolf.setAttached(Herds.NEEDS, pet.needs());

@@ -46,4 +46,9 @@ public interface Land {
 
     /** Whether the top of this column is water. */
     boolean isWater(int x, int z);
+
+    /** Whether many animals have walked here before, which makes it easy going. */
+    default boolean isTrail(int x, int z) {
+        return false;
+    }
 }

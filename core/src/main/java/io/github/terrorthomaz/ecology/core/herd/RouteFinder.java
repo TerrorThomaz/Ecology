@@ -23,6 +23,8 @@ final class RouteFinder {
     private static final double STEP_HEIGHT = 1.01;
     /** Swimming is possible, but walking around is better. */
     private static final float SWIMMING_COST = 4;
+    /** A route that meets trodden ground stays on it, so routes come together and become trails. */
+    private static final float TRAIL_COST = 0.6F;
     /** A crowd pushes its members over the edge, so a cliff or lava is worth a long way around. */
     private static final float DANGER_COST = 8;
     private static final double DEADLY_DROP = 3.5;
@@ -48,6 +50,7 @@ final class RouteFinder {
 
     private final Land land;
     private final byte[] kinds = new byte[SIZE * SIZE];
+    private final boolean[] trails = new boolean[SIZE * SIZE];
     private final float[] heights = new float[SIZE * SIZE];
     private final float[] costs = new float[SIZE * SIZE];
     private final int[] cameFrom = new int[SIZE * SIZE];
@@ -307,7 +310,7 @@ final class RouteFinder {
     }
 
     private float stepCost(int to) {
-        return (kinds[to] == WATER ? SWIMMING_COST : 1) + (isDangerous(to) ? DANGER_COST : 0);
+        return (kinds[to] == WATER ? SWIMMING_COST : trails[to] ? TRAIL_COST : 1) + (isDangerous(to) ? DANGER_COST : 0);
     }
 
     /** Whether a deep drop, or something no animal may touch, is within two blocks. */
@@ -341,6 +344,7 @@ final class RouteFinder {
             double height = land.height(x, z);
             heights[index] = (float) height;
             kinds[index] = Double.isNaN(height) ? BLOCKED : land.isWater(x, z) ? WATER : LAND;
+            trails[index] = kinds[index] == LAND && land.isTrail(x, z);
         }
         return kinds[index];
     }

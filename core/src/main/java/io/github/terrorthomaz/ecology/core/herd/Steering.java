@@ -29,7 +29,7 @@ final class Steering {
             if (animal.ownTrip.reason() == OwnTrip.Reason.FOOD && land.canEat(animal)) {
                 return Order.EAT;
             }
-            return followRoute(animal, animal.ownTrip.route(), 1.0, push, random);
+            return followRoute(animal, animal.ownTrip.route(), 1.0, push, land, random);
         }
         if (herd.activity == Herd.Activity.DRINK && animal.needs.thirst() < 0.1F) {
             // Done drinking: step back and make room at the water.
@@ -55,7 +55,7 @@ final class Steering {
             case TRAVEL, DRINK -> {
                 if (herd.route != null) {
                     boolean behind = fromCentre > 2 * comfort;
-                    return followRoute(animal, herd.route, behind ? 1.2 : 1.0, push, random);
+                    return followRoute(animal, herd.route, behind ? 1.2 : 1.0, push, land, random);
                 }
                 double left = herd.destination.distanceTo(animal.x, animal.z);
                 if (herd.activity == Herd.Activity.DRINK && left < NEAR_WATER) {
@@ -137,7 +137,8 @@ final class Steering {
     }
 
     /** Walks to a point a little farther along the route, seen from wherever this animal joined it. */
-    private static Order followRoute(HerdAnimal animal, List<Spot> route, double speed, Push space, RandomGenerator random) {
+    private static Order followRoute(HerdAnimal animal, List<Spot> route, double speed, Push space, Land land,
+            RandomGenerator random) {
         int closest = 0;
         double distance = Double.MAX_VALUE;
         for (int i = 0; i < route.size(); i++) {
@@ -156,8 +157,9 @@ final class Steering {
             target++;
         }
         Spot next = route.get(target);
-        // Beside each other instead of in one spot.
-        return Order.walkExactly(next.x() + 4 * space.x, next.y(), next.z() + 4 * space.z, speed);
+        // Beside each other instead of in one spot, but on a trail one behind the other.
+        int aside = land.isTrail((int) Math.floor(next.x()), (int) Math.floor(next.z())) ? 1 : 4;
+        return Order.walkExactly(next.x() + aside * space.x, next.y(), next.z() + aside * space.z, speed);
     }
 
     /** Adds up the directions an animal is pulled in. */

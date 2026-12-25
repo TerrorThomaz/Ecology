@@ -116,7 +116,7 @@ public final class TiedGoal extends Goal {
         }
         // Only a meal that was not interrupted counts.
         if (!eating.canContinueToUse()) {
-            animal.finishedMeal();
+            herds.finishedMeal(mob, animal);
             retryAt = mob.tickCount + RETRY_TICKS;
         }
         eating.stop();

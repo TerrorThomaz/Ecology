@@ -8,6 +8,7 @@ import io.github.terrorthomaz.ecology.core.Feature;
 import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.Populations;
 import io.github.terrorthomaz.ecology.herd.Herds;
+import io.github.terrorthomaz.ecology.land.LivingLand;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -42,7 +43,7 @@ final class EcologyCommand {
         int groups = herds.worlds().stream().mapToInt(world -> world.herds().size()).sum();
         String load = String.format(Locale.ROOT, "%d animals in %d herd(s), %.2f ms per tick, %d waiting",
                 animals, groups, herds.averageMillis(), herds.lastReport().waiting());
-        String here = describePopulations(context.getSource());
+        String here = describePopulations(context.getSource()) + describeLand(context.getSource());
         context.getSource().sendSuccess(() -> Component.literal(
                 "Ecology features: " + features + "\nSpecies: " + species + "\nNow: " + load + here), false);
         return 1;
@@ -56,6 +57,14 @@ final class EcologyCommand {
         return "\nWild animals in this region: " + Stream.of(Species.values())
                 .map(animal -> animal.key() + " " + populations.count(animal, source.getPosition().x, source.getPosition().z))
                 .collect(Collectors.joining(", "));
+    }
+
+    private static String describeLand(CommandSourceStack source) {
+        if (EcologyMod.livingLand() == null) {
+            return "";
+        }
+        LivingLand.Summary land = EcologyMod.livingLand().summary(source.getLevel());
+        return "\nLand around the players: " + land.trails() + " blocks of animal trails, " + land.seedlings() + " wild young trees";
     }
 
     private static int toggleWatch(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

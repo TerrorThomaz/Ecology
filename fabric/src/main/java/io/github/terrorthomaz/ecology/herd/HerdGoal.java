@@ -162,7 +162,7 @@ final class HerdGoal extends Goal {
         } else if (action == eating) {
             // Only a meal that was not interrupted counts.
             if (!eating.canContinueToUse()) {
-                animal.finishedMeal();
+                herds.finishedMeal(mob, animal);
             }
             eating.stop();
         } else {

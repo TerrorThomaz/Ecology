@@ -27,6 +27,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,6 +44,7 @@ import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.level.Level;
 
 /** Connects real animals to the herd rules in the core. */
 public final class Herds {
@@ -59,9 +61,17 @@ public final class Herds {
     static final AttachmentType<Needs> NEEDS = AttachmentRegistry.createPersistent(
             Identifier.fromNamespaceAndPath(EcologyMod.MOD_ID, "needs"), NEEDS_CODEC);
 
-    /** Where an animal is counted, and when it can have young again. */
-    private record Life(Optional<RegionKey> region, long noYoungUntil) {
-        static final Life NEW = new Life(Optional.empty(), 0);
+    /**
+     * Where an animal is counted, and when it can have young again. The dimension is missing in worlds from
+     * before 0.8.2.
+     */
+    private record Life(Optional<RegionKey> region, Optional<ResourceKey<Level>> dimension, long noYoungUntil) {
+        static final Life NEW = new Life(Optional.empty(), Optional.empty(), 0);
+
+        /** Every dimension counts for itself, so an animal that came through a portal is not counted here yet. */
+        RegionKey regionIn(ServerLevel level) {
+            return dimension.isEmpty() || dimension.get().equals(level.dimension()) ? region.orElse(null) : null;
+        }
     }
 
     private static final Codec<RegionKey> REGION_CODEC = RecordCodecBuilder.create(region -> region.group(
@@ -70,6 +80,7 @@ public final class Herds {
     ).apply(region, RegionKey::new));
     private static final Codec<Life> LIFE_CODEC = RecordCodecBuilder.create(life -> life.group(
             REGION_CODEC.optionalFieldOf("region").forGetter(Life::region),
+            Level.RESOURCE_KEY_CODEC.optionalFieldOf("dimension").forGetter(Life::dimension),
             Codec.LONG.fieldOf("no_young_until").forGetter(Life::noYoungUntil)
     ).apply(life, Life::new));
     private static final AttachmentType<Life> LIFE = AttachmentRegistry.createPersistent(
@@ -201,7 +212,7 @@ public final class Herds {
         HerdAnimal animal = new HerdAnimal(mob.getId(), species, mob.getAttachedOrElse(NEEDS, Needs.START),
                 mob.getX(), mob.getY(), mob.getZ());
         Life life = mob.getAttachedOrElse(LIFE, Life.NEW);
-        animal.restore(life.region.orElse(null), life.noYoungUntil);
+        animal.restore(life.regionIn(level), life.noYoungUntil);
         herds.animals.put(mob, animal);
         herds.world.add(animal, level.getServer().getTickCount());
         // Take the place of Minecraft's wandering, which comes after danger, breeding and food.
@@ -330,7 +341,8 @@ public final class Herds {
                 mob.setAttached(NEEDS, animal.needs());
             }
             if (herds.populations != null) {
-                mob.setAttached(LIFE, new Life(Optional.ofNullable(animal.region()), animal.noYoungUntil()));
+                mob.setAttached(LIFE, new Life(Optional.ofNullable(animal.region()),
+                        Optional.of(level.dimension()), animal.noYoungUntil()));
             }
         });
         if (herds.populations != null) {

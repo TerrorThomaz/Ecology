@@ -3,6 +3,7 @@ package io.github.terrorthomaz.ecology.core.herd;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
@@ -254,6 +255,26 @@ final class RouteFinder {
             }
         }
         return false;
+    }
+
+    /** The columns that the last {@link #canLeave} found. An animal in any of them gets the same answer. */
+    Area lastArea(boolean isOpen, long now) {
+        BitSet columns = new BitSet();
+        for (int i = 0; i < done.length; i++) {
+            if (done[i]) {
+                columns.set(i);
+            }
+        }
+        return new Area(originX, originZ, columns, isOpen, now);
+    }
+
+    /** Land where an animal can walk from every column to every other one, and whether it goes on from there. */
+    record Area(int originX, int originZ, BitSet columns, boolean isOpen, long foundAt) {
+        boolean contains(double x, double z) {
+            int column = (int) Math.floor(x) - originX;
+            int row = (int) Math.floor(z) - originZ;
+            return column >= 0 && row >= 0 && column < SIZE && row < SIZE && columns.get(row * SIZE + column);
+        }
     }
 
     private void prepare(int startX, int startZ) {

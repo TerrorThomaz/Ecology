@@ -203,6 +203,10 @@ public final class Herds {
         if (species == null || !settings.isEnabled(Feature.HERDING, species)) {
             return;
         }
+        // A corpse that comes back with its chunk is not part of a herd.
+        if (((LivingEntity) entity).isDeadOrDying()) {
+            return;
+        }
         // Without hunger wolves have no reason to hunt, so then they stay as Minecraft made them.
         if (species.isPredator() && !(settings.isEnabled(Feature.FOOD_CHAIN, species) && settings.isEnabled(Feature.NEEDS))) {
             return;

@@ -31,6 +31,12 @@ also eat what they catch, drink when there is water next to them, and whine when
 eight sheep, cows or pigs healthy in a test of six in-game days. Without water they die within two days.
 Kept animals only have young when a player feeds them, and they do not count as wildlife.
 
+A killed cow does not drop its leather and meat. It leaves a corpse, and a player cuts them out: hold the use button on the
+corpse with a sword or an axe in either hand. Every second gives one piece, first the leather and then the meat, and wears the
+blade by one. The corpse disappears when it is empty, and rots away after one in-game day. It holds what Minecraft would have
+dropped, so Looting and fire still count. Calves leave nothing, as before. Every dead cow leaves a corpse, whatever killed it, so
+a machine that kills cows no longer collects anything by itself.
+
 The land reacts to the animals. Routes that herds use often wear down to bare trails, later herds stay on a trail
 they meet, and an unused one grows over again after six to nine in-game days. Grazed ground gets its grass back after two
 days of rest, and dung makes new grass sprout. Grown trees drop a seed now and then, up to four a day per region of 256 by
@@ -77,7 +83,9 @@ The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It 
 The first start creates these files in `config/ecology`. Changes apply after a restart.
 
 - `features.json` switches a whole feature off: `needs`, `herding`, `food_chain`, `populations`, `pet_needs`
-  (hungry tamed wolves), `living_land` or `tree_death` (only old trees dying). With the last one off, trails that are already there stay as they are.
+  (hungry tamed wolves), `living_land`, `tree_death` (only old trees dying) or `harvesting` (cows leaving a corpse).
+  With `living_land` off, trails that are already there stay as they are. With `harvesting` off, cows drop their leather
+  and meat as in unmodded Minecraft, and corpses that are still there disappear with what is in them.
 - `species/sheep.json`, `cow.json`, `pig.json` and `wolf.json` switch one animal off. With `wolf.json` off, wild wolves
   behave as in unmodded Minecraft.
 

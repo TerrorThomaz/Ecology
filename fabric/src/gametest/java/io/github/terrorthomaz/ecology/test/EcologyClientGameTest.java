@@ -39,6 +39,19 @@ public final class EcologyClientGameTest implements FabricClientGameTest {
                 context.waitTicks(5);
                 context.takeScreenshot("hunt-" + i);
             }
+            // A cow falls over and stays. The second one is an old corpse, which should lie there from the start.
+            world.getServer().runCommand("kill @e[type=!player]");
+            world.getServer().runCommand("execute as @a at @s run tp @s 0 200 0 0 35");
+            world.getServer().runCommand("fill -8 196 -2 8 196 14 minecraft:grass_block");
+            world.getServer().runCommand("summon minecraft:cow -2 197 6 {NoAI:1b,Tags:[\"victim\"]}");
+            context.waitTicks(20);
+            world.getServer().runCommand("kill @e[tag=victim]");
+            world.getServer().runCommand("summon minecraft:cow 2 197 6 {Health:0f,\"fabric:attachments\":{\"ecology:corpse\":"
+                    + "{pieces:[{id:\"minecraft:leather\",count:1}],rots_at:9999999L}}}");
+            context.waitTicks(5);
+            context.takeScreenshot("corpse-falling");
+            context.waitTicks(60);
+            context.takeScreenshot("corpse");
         }
     }
 }

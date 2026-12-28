@@ -33,6 +33,7 @@ final class HerdPlanner {
     private static final int OUT_OF_REACH_MEMORY = 3_000;
     /** A place from which an animal can reach fewer blocks than this counts as fenced in. */
     private static final int FARM_SIZE = 1_500;
+    private static final int MOST_AREAS = 64;
     /** An animal that lacks something this badly no longer waits for its herd. */
     private static final float OWN_WAY = 0.8F;
     private static final int BETWEEN_OWN_TRIPS = 200;
@@ -53,6 +54,8 @@ final class HerdPlanner {
     private final RandomGenerator random;
     private final RouteFinder routes;
     private final List<WayOut> waysOut = new ArrayList<>();
+    /** What the last searches for a fence found, so that a herd in one field needs only one. */
+    private final List<RouteFinder.Area> areas = new ArrayList<>();
 
     private record WayOut(List<Spot> spots, long foundAt) {
     }
@@ -306,10 +309,35 @@ final class HerdPlanner {
      */
     boolean isEnclosed(HerdAnimal animal, long now, int memory) {
         if (animal.enclosedCheckedAt == Long.MIN_VALUE || now - animal.enclosedCheckedAt > memory) {
-            animal.enclosed = isUnderRoof(animal) || !routes.canLeave(animal.x, animal.z, FARM_SIZE);
-            animal.enclosedCheckedAt = now;
+            if (isUnderRoof(animal)) {
+                animal.enclosed = true;
+                animal.enclosedCheckedAt = now;
+            } else {
+                RouteFinder.Area area = areaAround(animal.x, animal.z, now, memory);
+                animal.enclosed = !area.isOpen();
+                // As old as the search itself, or an answer could be passed on forever.
+                animal.enclosedCheckedAt = area.foundAt();
+            }
         }
         return animal.enclosed;
+    }
+
+    private RouteFinder.Area areaAround(double x, double z, long now, int memory) {
+        areas.removeIf(area -> now - area.foundAt() > memory);
+        for (RouteFinder.Area area : areas) {
+            if (area.contains(x, z)) {
+                return area;
+            }
+        }
+        RouteFinder.Area found = routes.lastArea(routes.canLeave(x, z, FARM_SIZE), now);
+        // Nothing is found from inside a wall or a fence, so that answer is only for this animal.
+        if (!found.columns().isEmpty()) {
+            areas.add(found);
+        }
+        if (areas.size() > MOST_AREAS) {
+            areas.removeFirst();
+        }
+        return found;
     }
 
     /** The way out of the water for a swimming animal, or null. The others that swim nearby can use it too. */

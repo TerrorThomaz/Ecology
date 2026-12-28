@@ -49,6 +49,8 @@ public final class LivingLand {
             SAVED.listOf().xmap(GroundMemory::new, GroundMemory::save));
 
     private static final int BETWEEN_SEEDS = 40;
+    /** Looking for buildings around a young tree is slow, so with few chunks each one still waits this long. */
+    private static final int BETWEEN_VISITS = 200;
     private static final int TREES_PER_DAY = 4;
     /** A few more than are planted, so that a forest can catch up after a long absence. */
     private static final int DEATHS_PER_DAY = 6;
@@ -116,7 +118,7 @@ public final class LivingLand {
         return memory;
     }
 
-    /** One chunk per tick gets to recover, and once in a while a tree drops a seed. */
+    /** At most one chunk per tick gets to recover, and once in a while a tree drops a seed. */
     public void tick(ServerLevel level) {
         long now = level.getGameTime();
         if (level.dimension() == Level.OVERWORLD && now % BETWEEN_SEEDS == 0) {
@@ -125,11 +127,12 @@ public final class LivingLand {
             }
         }
         Deque<LevelChunk> chunks = ground(level).chunks;
-        LevelChunk chunk = chunks.poll();
-        if (chunk != null) {
-            chunks.add(chunk);
-            recover(level, chunk, now);
+        if (chunks.isEmpty() || now % Math.max(1, BETWEEN_VISITS / chunks.size()) != 0) {
+            return;
         }
+        LevelChunk chunk = chunks.poll();
+        chunks.add(chunk);
+        recover(level, chunk, now);
     }
 
     /** Lets the tree whose crown covers this column drop one seed, and says whether it took root. */

@@ -239,6 +239,51 @@ class PopulationsTest {
     }
 
     @Test
+    void aFullPastureKeepsItsAnimalsWhileNobodyIsThere() {
+        // Too large to be recognised as fenced in, and with more sheep than a region feeds.
+        Life before = herd(Species.SHEEP, 60);
+        before.land.fence = 20;
+        before.run(200);
+        assertEquals(60, before.populations.count(Species.SHEEP, 50, 50));
+        Life after = new Life(before.populations.save());
+        after.land.fence = 20;
+        for (HerdAnimal sheep : before.world.animals()) {
+            after.add(Species.SHEEP, sheep.x, sheep.z).restore(sheep.region(), sheep.noYoungUntil());
+        }
+        after.now = 30L * DAY;
+        after.playerDistance = 80;
+        after.run(2_400);
+        assertEquals(0, after.happened(Kind.DEPARTURE));
+        assertEquals(60, after.world.animals().size());
+        assertEquals(60, after.populations.count(Species.SHEEP, 50, 50));
+    }
+
+    @Test
+    void aRemovalFromAnOlderVersionIsForgotten() {
+        Life life = new Life(List.of(new Populations.SavedRegion(0, 0, 1, Map.of("sheep", 6), Map.of("sheep", -4))));
+        life.playerDistance = 80;
+        for (int i = 0; i < 6; i++) {
+            life.add(Species.SHEEP, 50 + i, 50).restore(new Populations.RegionKey(0, 0), DAY);
+        }
+        life.run(2_400);
+        assertEquals(6, life.world.animals().size());
+    }
+
+    @Test
+    void wolvesWithoutPreyStillDisappear() {
+        Life before = herd(Species.WOLF, 6);
+        before.run(200);
+        Life after = new Life(before.populations.save());
+        for (HerdAnimal wolf : before.world.animals()) {
+            after.add(Species.WOLF, wolf.x, wolf.z).restore(wolf.region(), wolf.noYoungUntil());
+        }
+        after.now = 30L * DAY;
+        after.playerDistance = 80;
+        after.run(2_400);
+        assertTrue(after.happened(Kind.DEPARTURE) > 0);
+    }
+
+    @Test
     void numbersRiseAndFallWithoutPlayers() {
         double[] numbers = new double[Species.values().length];
         numbers[Species.SHEEP.ordinal()] = 20;

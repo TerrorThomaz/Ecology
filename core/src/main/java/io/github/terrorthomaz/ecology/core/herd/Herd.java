@@ -59,6 +59,8 @@ public final class Herd {
     /** The same for water, kept apart so that a dry place does not stop a herd from finding grass. */
     long noWaterTripsUntil;
     Spot knownWater;
+    /** The water of the current or last trip to drink. The known water can be forgotten on the way, when an animal drowns. */
+    Spot tripWater;
     /** Where a thirsty herd is heading in several legs, because the water is far away. */
     Spot farWater;
     /** When a thirsty member last reached the water on this trip, or 0. */

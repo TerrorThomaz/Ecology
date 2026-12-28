@@ -269,6 +269,7 @@ public final class HerdWorld {
             if (!herd.shoreFound && !animal.swimming && Math.abs(animal.y - herd.y) < 6) {
                 herd.destination = new Spot(animal.x, animal.y, animal.z);
                 herd.knownWater = herd.destination;
+                herd.tripWater = herd.destination;
                 herd.shoreFound = true;
             }
             if (animal.needs.thirst() > 0.3F) {

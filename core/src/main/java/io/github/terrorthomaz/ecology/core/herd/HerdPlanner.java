@@ -154,8 +154,8 @@ final class HerdPlanner {
             herd.noTripsUntil = now + (herd.route == null ? AFTER_FAILED_TRIP : AFTER_PARTIAL_TRIP);
         } else if (herd.drankAt == 0) {
             herd.noWaterTripsUntil = now + (herd.route == null ? AFTER_FAILED_TRIP / 2 : AFTER_PARTIAL_TRIP);
-            waters.forget(herd.knownWater);
-            herd.avoid(herd.knownWater, POOR_PLACES);
+            waters.forget(herd.tripWater);
+            herd.avoid(herd.tripWater, POOR_PLACES);
         } else if (now - herd.drankAt < WAIT_FOR_DRINKERS && herd.thirst > 0.15F && !needsFoodMore(herd)) {
             return false;
         } else {
@@ -188,7 +188,8 @@ final class HerdPlanner {
             }
         }
         herd.farWater = null;
-        if (travel(herd, Activity.DRINK, herd.knownWater, animals, now)) {
+        herd.tripWater = herd.knownWater;
+        if (travel(herd, Activity.DRINK, herd.tripWater, animals, now)) {
             return true;
         }
         waters.forget(herd.knownWater);

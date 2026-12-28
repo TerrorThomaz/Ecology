@@ -7,6 +7,7 @@ import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.Herd.Activity;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.SplittableRandom;
 import org.junit.jupiter.api.Test;
 
@@ -104,6 +105,30 @@ class HerdBehaviorTest {
         waters.remember(new Spot(10, 10));
         assertEquals(0, waters.all().size());
         assertEquals(1, waters.withDangerous(List.of()).size());
+    }
+
+    @Test
+    void aHerdOnItsWayCopesWithADrowningAtTheWater() {
+        Spot lake = new Spot(40, 0);
+        // Other waters must be known, or there is nothing to compare the lost one with.
+        KnownWaters waters = new KnownWaters(List.of(lake, new Spot(500, 0)));
+        Meadow meadow = new Meadow(lake, waters);
+        for (int i = 0; i < 4; i++) {
+            meadow.addSheep(i, 0).setNeeds(new Needs(0, 0.7F, 0));
+        }
+        // Something holds the herd up, so that the trip takes too long.
+        meadow.fence = 8;
+        // The search for a way does not see the fence.
+        meadow.fenceIsVisible = false;
+        meadow.run(200);
+        Herd herd = meadow.world.herds().getFirst();
+        assertEquals(Activity.DRINK, herd.activity());
+
+        meadow.world.drowned(new HerdAnimal(99, Species.COW, Needs.START, 38, 64, 0));
+        meadow.run(6_000);
+
+        assertEquals(List.of(new Spot(500, 0)), waters.all(), "the herd gives up on the lake and on no other water");
+        assertTrue(herd.poorWater.stream().noneMatch(Objects::isNull));
     }
 
     @Test

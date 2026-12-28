@@ -14,16 +14,23 @@ class Meadow implements Land {
 
     final Spot lake;
     final double lakeRadius = 6;
-    final HerdWorld world = new HerdWorld(this, true, 1);
+    final HerdWorld world;
     final HerdScheduler scheduler = new HerdScheduler(Long.MAX_VALUE / 2, () -> 0);
     final List<HerdAnimal> sheep = new ArrayList<>();
     /** Half the side of a fenced field around 0, 0. */
     double fence = Double.POSITIVE_INFINITY;
+    /** Whether herds see the fence when they look for a way, or only bump into it. */
+    boolean fenceIsVisible = true;
     long now = 1;
     int drinks;
 
     Meadow(Spot lake) {
+        this(lake, new KnownWaters(List.of()));
+    }
+
+    Meadow(Spot lake, KnownWaters waters) {
         this.lake = lake;
+        this.world = new HerdWorld(this, true, 1, null, waters);
     }
 
     HerdAnimal addSheep(double x, double z) {
@@ -113,7 +120,7 @@ class Meadow implements Land {
 
     @Override
     public double height(int x, int z) {
-        return Math.abs(x) < fence && Math.abs(z) < fence ? isWater(x, z) ? 63.5 : 64 : Double.NaN;
+        return !fenceIsVisible || Math.abs(x) < fence && Math.abs(z) < fence ? isWater(x, z) ? 63.5 : 64 : Double.NaN;
     }
 
     @Override

@@ -7,6 +7,7 @@ import io.github.terrorthomaz.ecology.core.herd.Needs;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandSourceStack;
@@ -16,9 +17,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.animal.Animal;
@@ -30,8 +33,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -254,6 +259,36 @@ public final class HerdGameTest {
             helper.assertTrue(flock.stream().anyMatch(Sheep::isBaby), "a lamb should be born, sheep: " + flock.size()
                     + ", in the region: " + populations.count(Species.SHEEP, at.x, at.z));
             helper.assertTrue(populations.count(Species.SHEEP, at.x, at.z) >= 1, "the sheep should be counted");
+        });
+    }
+
+    @GameTest(maxTicks = 1_000, padding = APART)
+    public void aSheepThatChangesDimensionIsCountedInItsNewOne(GameTestHelper helper) {
+        field(helper);
+        Sheep sheep = helper.spawn(EntityTypes.SHEEP, new BlockPos(15, 1, 15));
+        // Not the Nether, where an animal is under a roof and so never counts as wild.
+        ServerLevel end = helper.getLevel().getServer().getLevel(Level.END);
+        // The same place, because then both regions have the same number.
+        BlockPos arrival = BlockPos.containing(sheep.position());
+        for (BlockPos pos : BlockPos.betweenClosed(arrival.offset(-22, -1, -22), arrival.offset(22, -1, 22))) {
+            end.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        end.setChunkForced(arrival.getX() >> 4, arrival.getZ() >> 4, true);
+        AtomicReference<Entity> arrived = new AtomicReference<>();
+        helper.succeedWhen(() -> {
+            if (arrived.get() == null) {
+                helper.assertTrue(EcologyMod.herds().find(sheep).region() != null, "the sheep should be counted at home");
+                // The region is saved on the animal at the next refresh.
+                helper.assertTrue(helper.getTick() % 20 == 0, "waiting for the refresh");
+                arrived.set(sheep.teleport(new TeleportTransition(end, sheep.position(), Vec3.ZERO, 0, 0,
+                        TeleportTransition.DO_NOTHING)));
+            }
+            var populations = EcologyMod.herds().populations(end);
+            helper.assertTrue(populations != null, "the sheep should arrive");
+            int counted = populations.count(Species.SHEEP, arrival.getX(), arrival.getZ());
+            helper.assertTrue(counted == 1, "the only sheep there should be counted once: " + counted);
+            end.setChunkForced(arrival.getX() >> 4, arrival.getZ() >> 4, false);
+            arrived.get().discard();
         });
     }
 

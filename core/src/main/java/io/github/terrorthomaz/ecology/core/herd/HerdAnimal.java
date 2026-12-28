@@ -27,6 +27,8 @@ public final class HerdAnimal {
     /** Set while the animal goes its own way. */
     OwnTrip ownTrip;
     long noOwnTripsUntil;
+    /** What is left to try for a trip of its own. */
+    final Choices choices = new Choices();
     boolean young;
     /** Badly hurt, so it stays out of a fight. */
     boolean weak;

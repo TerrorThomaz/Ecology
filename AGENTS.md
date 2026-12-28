@@ -51,6 +51,8 @@ so take the current behavior from the code. That experiment lives on the `rust-b
 - All herds share 5 ms per tick. Work that the game does for our orders, such as finding a path, is charged to
   that budget with `Herds.charge`.
 - Terrain searches are slow, so ask once per herd and never once per animal. Bound every search.
+- One turn does one search at most, because the budget is only checked between turns. A plan that may need more adds
+  the rest to `Choices`, and goes on in the next tick.
 - Only read land that is loaded. Check with the `isReady` helpers, because reading a block in an unfinished chunk
   stops the whole server.
 

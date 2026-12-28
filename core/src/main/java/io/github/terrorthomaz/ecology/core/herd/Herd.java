@@ -50,6 +50,8 @@ public final class Herd {
     /** The way to the destination that all members share, or null when they just walk in its direction. */
     List<Spot> route;
     long planAgainAt;
+    /** What is left to try of a plan that is not finished yet. */
+    final Choices choices = new Choices();
     long travelEndsAt;
     /** How near the herd was to its destination when the trip was last extended. */
     double closestSoFar;

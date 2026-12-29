@@ -109,4 +109,4 @@ and what its herd is doing.
 
 All herds on the server share one budget of 5 ms per tick. Areas of 128 by 128 blocks take turns, so a
 crowded farm thinks less often without slowing the animals near another player. Animals far from
-players also think less often.
+players also think less often. A herd that has trouble finding a way looks for it a little each tick.

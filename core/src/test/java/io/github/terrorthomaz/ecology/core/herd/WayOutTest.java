@@ -86,4 +86,26 @@ class WayOutTest {
         List<Spot> way = routes.find(45, 20, new Spot(20, 2), true, 1);
         assertTrue(way != null && way.getLast().x() >= 40);
     }
+
+    @Test
+    void swimmersNearEachOtherShareASearchThatFoundNothing() {
+        int[] looks = {0};
+        Gorge counted = new Gorge() {
+            @Override
+            public double height(int x, int z) {
+                looks[0]++;
+                return super.height(x, z);
+            }
+        };
+        counted.closed = true;
+        HerdWorld world = new HerdWorld(counted, true, 1);
+        assertNull(world.wayOut(2.5, 2.5, 100));
+        looks[0] = 0;
+        assertNull(world.wayOut(6.5, 3.5, 140));
+        assertEquals(0, looks[0], "the answer was already known");
+
+        counted.closed = false;
+        assertTrue(world.wayOut(38.5, 2.5, 140) != null, "far from there it looks for itself");
+        assertTrue(world.wayOut(6.5, 3.5, 500) != null, "after a while it looks again");
+    }
 }

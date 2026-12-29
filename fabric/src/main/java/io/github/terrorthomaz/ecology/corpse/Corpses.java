@@ -29,6 +29,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.storage.loot.LootContext;
@@ -42,16 +43,25 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 public final class Corpses {
     /** One in-game day. */
     private static final int ROTS_AFTER = 24_000;
-    /** Harvesting with care gives more than Minecraft's 0 to 2 leather and 1 to 3 beef: about six of each. */
-    private static final int EXTRA_LEATHER = 5;
-    private static final int EXTRA_BEEF = 4;
+    /** A corpse gives this much leather and beef, or one more when Minecraft rolls its highest amount. */
+    private static final int LEAST = 3;
+    /** The highest amounts that Minecraft rolls without Looting. */
+    private static final int MOST_LEATHER = 2;
+    private static final int MOST_BEEF = 3;
     /** Minecraft removes a dead animal at 20. */
     private static final int LAST_MOMENT = 19;
     /** Falling out of the world hurts the living only, so a corpse would never stop. */
     private static final int DEPTH_OF_THE_VOID = 64;
 
-    /** What is still in the corpse, in the order in which it comes out, and the game time at which it is gone. */
+    /** What is still in the corpse, and the game time at which it is gone. */
     private record Corpse(List<ItemStack> pieces, long rotsAt) {
+    }
+
+    /** One player can skin while another cuts the meat. */
+    private record Harvest(Cutting hide, Cutting meat) {
+        Harvest() {
+            this(new Cutting(), new Cutting());
+        }
     }
 
     private static final Codec<Corpse> CODEC = RecordCodecBuilder.create(corpse -> corpse.group(
@@ -62,13 +72,13 @@ public final class Corpses {
             Identifier.fromNamespaceAndPath(EcologyMod.MOD_ID, "corpse"), CODEC);
 
     /** The loaded corpses. */
-    private final Map<Cow, Cutting> corpses = new HashMap<>();
+    private final Map<Cow, Harvest> corpses = new HashMap<>();
 
     public void register() {
         LootTableEvents.MODIFY_DROPS.register(this::keepInside);
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (entity instanceof Cow cow && cow.isDeadOrDying() && cow.hasAttached(CORPSE)) {
-                corpses.put(cow, new Cutting());
+                corpses.put(cow, new Harvest());
             }
         });
         ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> corpses.remove(entity));
@@ -85,23 +95,27 @@ public final class Corpses {
             return;
         }
         cow.setAttached(CORPSE, new Corpse(enrich(drops), cow.level().getGameTime() + ROTS_AFTER));
-        corpses.put(cow, new Cutting());
+        corpses.put(cow, new Harvest());
         drops.clear();
     }
 
+    /** Harvesting with care gives three or four of each, and one more for every extra piece that Looting gave. */
     private static List<ItemStack> enrich(List<ItemStack> drops) {
-        List<ItemStack> pieces = new ArrayList<>();
-        // The hide comes off first. Minecraft's own roll for it can be zero.
-        ItemStack leather = new ItemStack(Items.LEATHER, EXTRA_LEATHER);
-        pieces.add(leather);
+        int hide = 0;
+        List<ItemStack> meat = new ArrayList<>();
         for (ItemStack drop : drops) {
-            if (ItemStack.isSameItemSameComponents(drop, leather)) {
-                leather.grow(drop.getCount());
+            if (drop.is(Items.LEATHER)) {
+                hide += drop.getCount();
+            } else if (drop.is(Items.BEEF) || drop.is(Items.COOKED_BEEF)) {
+                meat.add(drop.copyWithCount(Math.max(LEAST, drop.getCount() + LEAST + 1 - MOST_BEEF)));
             } else if (!drop.isEmpty()) {
-                boolean meat = drop.is(Items.BEEF) || drop.is(Items.COOKED_BEEF);
-                pieces.add(drop.copyWithCount(drop.getCount() + (meat ? EXTRA_BEEF : 0)));
+                meat.add(drop.copy());
             }
         }
+        List<ItemStack> pieces = new ArrayList<>();
+        // Minecraft's own roll for leather can be zero.
+        pieces.add(new ItemStack(Items.LEATHER, Math.max(LEAST, hide + LEAST + 1 - MOST_LEATHER)));
+        pieces.addAll(meat);
         return List.copyOf(pieces);
     }
 
@@ -121,42 +135,76 @@ public final class Corpses {
         if (!(entity instanceof Cow cow) || !cow.isDeadOrDying() || player.isSpectator()) {
             return InteractionResult.PASS;
         }
-        ItemStack shears = player.getItemInHand(hand);
-        if (!shears.is(Items.SHEARS)) {
-            if (player instanceof ServerPlayer && hand == InteractionHand.MAIN_HAND && corpses.containsKey(cow)
-                    && !player.getOffhandItem().is(Items.SHEARS)) {
-                player.sendOverlayMessage(Component.literal("Hold use with shears to harvest the corpse"));
-            }
-            return InteractionResult.PASS;
-        }
-        // The game window does not know what is in the corpse, but it can show the snip.
+        InteractionHand other = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        boolean holdsTool = isTool(player.getItemInHand(hand));
+        // The game window does not know what is in the corpse, but it can show the stroke.
         if (cow.level() instanceof ServerLevel level && corpses.containsKey(cow)) {
-            cut(level, cow, player, hand, shears);
+            if (holdsTool) {
+                // With a tool in each hand, the other one takes over when this one is done.
+                if (!cut(level, cow, player, hand) && !cut(level, cow, player, other)) {
+                    explain(player, cow);
+                }
+            } else if (hand == InteractionHand.MAIN_HAND && !isTool(player.getItemInHand(other))) {
+                explain(player, cow);
+            }
         }
-        return InteractionResult.SUCCESS;
+        return holdsTool ? InteractionResult.SUCCESS : InteractionResult.PASS;
     }
 
-    private void cut(ServerLevel level, Cow cow, Player player, InteractionHand hand, ItemStack shears) {
-        Corpse corpse = cow.getAttached(CORPSE);
-        if (corpse == null || corpse.pieces.isEmpty()) {
-            return;
+    private static void explain(Player player, Cow cow) {
+        boolean hide = next(cow, HarvestTools.SKINNING_KNIFE) >= 0;
+        boolean meat = next(cow, HarvestTools.BUTCHER_BLADE) >= 0;
+        if (hide || meat) {
+            player.sendOverlayMessage(Component.literal("Hold use with "
+                    + (hide ? "a skinning knife for the leather" : "") + (hide && meat ? " or " : "")
+                    + (meat ? "a butcher blade for the meat" : "")));
         }
-        ItemStack next = corpse.pieces.getFirst();
+    }
+
+    /** Returns whether there was something to cut for the tool in this hand. */
+    private boolean cut(ServerLevel level, Cow cow, Player player, InteractionHand hand) {
+        ItemStack tool = player.getItemInHand(hand);
+        int index = next(cow, tool.getItem());
+        if (index < 0) {
+            return false;
+        }
+        Corpse corpse = cow.getAttached(CORPSE);
+        ItemStack next = corpse.pieces.get(index);
         level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, next.getItem()),
                 cow.getX(), cow.getY() + 0.5, cow.getZ(), 4, 0.3, 0.2, 0.3, 0.03);
-        if (!corpses.get(cow).stroke(level.getServer().getTickCount())) {
+        Harvest harvest = corpses.get(cow);
+        Cutting cutting = tool.is(HarvestTools.SKINNING_KNIFE) ? harvest.hide : harvest.meat;
+        if (!cutting.stroke(level.getServer().getTickCount())) {
             level.playSound(null, cow.blockPosition(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.5F, 0.8F);
-            return;
+            return true;
         }
         level.playSound(null, cow.blockPosition(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 1, 0.8F);
         List<ItemStack> left = new ArrayList<>(corpse.pieces);
         if (next.getCount() > 1) {
-            left.set(0, next.copyWithCount(next.getCount() - 1));
+            left.set(index, next.copyWithCount(next.getCount() - 1));
         } else {
-            left.removeFirst();
+            left.remove(index);
         }
         cow.setAttached(CORPSE, new Corpse(List.copyOf(left), corpse.rotsAt));
         cow.spawnAtLocation(level, next.copyWithCount(1));
-        shears.hurtAndBreak(1, player, hand);
+        tool.hurtAndBreak(1, player, hand);
+        return true;
+    }
+
+    /** Which piece this tool takes next, or -1. The knife takes the leather and the blade everything else. */
+    private static int next(Cow cow, Item tool) {
+        Corpse corpse = cow.getAttached(CORPSE);
+        if (corpse != null && (tool == HarvestTools.SKINNING_KNIFE || tool == HarvestTools.BUTCHER_BLADE)) {
+            for (int i = 0; i < corpse.pieces.size(); i++) {
+                if (corpse.pieces.get(i).is(Items.LEATHER) == (tool == HarvestTools.SKINNING_KNIFE)) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isTool(ItemStack stack) {
+        return stack.is(HarvestTools.SKINNING_KNIFE) || stack.is(HarvestTools.BUTCHER_BLADE);
     }
 }

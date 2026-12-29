@@ -4,6 +4,8 @@ import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.phys.AABB;
 
 /** Opens the real game, joins a single-player world and asks for the mod's status like a player would. */
 @SuppressWarnings("UnstableApiUsage")
@@ -47,11 +49,27 @@ public final class EcologyClientGameTest implements FabricClientGameTest {
             context.waitTicks(20);
             world.getServer().runCommand("kill @e[tag=victim]");
             world.getServer().runCommand("summon minecraft:cow 2 197 6 {Health:0f,\"fabric:attachments\":{\"ecology:corpse\":"
-                    + "{pieces:[{id:\"minecraft:leather\",count:1}],rots_at:9999999L}}}");
+                    + "{pieces:[{id:\"minecraft:leather\",count:1},{id:\"minecraft:beef\",count:1}],rots_at:9999999L}}}");
             context.waitTicks(5);
             context.takeScreenshot("corpse-falling");
             context.waitTicks(60);
             context.takeScreenshot("corpse");
+            context.runOnClient(client -> client.player.connection.sendCommand("ecology watch"));
+            world.getServer().runCommand("gamemode survival @a");
+            world.getServer().runCommand("item replace entity @a weapon.mainhand with ecology:skinning_knife");
+            world.getServer().runCommand("item replace entity @a weapon.offhand with ecology:butcher_blade");
+            world.getServer().runCommand("execute as @a at @s run tp @s 2 197 3.5 0 26");
+            context.waitTicks(20);
+            context.takeScreenshot("harvest-tools");
+            // The real button, so this covers the whole way from the player's hand to the corpse.
+            context.getInput().holdKeyFor(options -> options.keyUse, 60);
+            context.waitTicks(20);
+            context.takeScreenshot("harvested");
+            boolean empty = world.getServer().computeOnServer(server -> server.overworld()
+                    .getEntitiesOfClass(Cow.class, new AABB(1, 196, 5, 3, 199, 7)).isEmpty());
+            if (!empty) {
+                throw new AssertionError("holding the use button should have emptied the corpse");
+            }
         }
     }
 }

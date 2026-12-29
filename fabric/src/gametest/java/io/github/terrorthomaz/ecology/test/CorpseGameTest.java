@@ -1,6 +1,7 @@
 package io.github.terrorthomaz.ecology.test;
 
 import io.github.terrorthomaz.ecology.EcologyMod;
+import io.github.terrorthomaz.ecology.corpse.HarvestTools;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -17,6 +18,8 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -55,37 +58,68 @@ public final class CorpseGameTest {
     }
 
     /** Loads the corpse from saved data, so this also covers a corpse that comes back with its chunk. */
-    @GameTest(maxTicks = 300, padding = APART)
-    public void shearsTakeEveryPieceOutOfTheCorpse(GameTestHelper helper) {
+    @GameTest(maxTicks = 400, padding = APART)
+    public void theKnifeTakesTheLeatherAndTheBladeTheMeat(GameTestHelper helper) {
         floor(helper);
         Cow cow = savedCorpse(helper, Long.MAX_VALUE);
         helper.assertTrue(EcologyMod.herds().find(cow) == null, "a corpse is not part of a herd");
-        BlockPos at = helper.absolutePos(new BlockPos(4, 1, 5));
-        ServerPlayer player = TestPlayer.join(helper.getLevel(), "butcher", at.getX(), at.getY(), at.getZ());
-        player.setGameMode(GameType.SURVIVAL);
-        ItemStack shears = new ItemStack(Items.SHEARS);
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+        ServerPlayer player = join(helper, "butcher");
+        ItemStack knife = new ItemStack(HarvestTools.SKINNING_KNIFE);
+        ItemStack blade = new ItemStack(HarvestTools.BUTCHER_BLADE);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHEARS));
         helper.onEachTick(() -> {
             long tick = helper.getTick();
             if (tick == 60) {
-                helper.assertTrue(!cow.isRemoved() && dropped(helper, null) == 0, "a sword should not harvest anything");
-                player.setItemInHand(InteractionHand.MAIN_HAND, shears);
+                helper.assertTrue(!cow.isRemoved() && dropped(helper, null) == 0, "shears should not harvest anything");
+                player.setItemInHand(InteractionHand.MAIN_HAND, knife);
             }
-            if (tick % CLICK == 0 && !cow.isRemoved()) {
-                UseEntityCallback.EVENT.invoker().interact(player, helper.getLevel(), InteractionHand.MAIN_HAND, cow, null);
+            if (tick == 160) {
+                helper.assertTrue(!cow.isRemoved() && harvested(helper, player, Items.BEEF) == 0, "the knife should leave the meat");
+                helper.assertTrue(harvested(helper, player, Items.LEATHER) == 2, "the knife should take all the leather");
+                player.setItemInHand(InteractionHand.MAIN_HAND, blade);
             }
-            if (tick == 76) {
-                helper.assertTrue(harvested(helper, player, Items.LEATHER) == 1 && harvested(helper, player, Items.BEEF) == 0,
-                        "the hide should come off first, one piece at a time");
-            }
+            click(helper, player, cow);
         });
         helper.succeedWhen(() -> {
             helper.assertTrue(cow.isRemoved(), "the empty corpse should disappear");
-            helper.assertTrue(harvested(helper, player, Items.LEATHER) == 2, "both pieces of leather should come out");
             helper.assertTrue(harvested(helper, player, Items.BEEF) == 3, "all the meat should come out");
-            helper.assertTrue(shears.getDamageValue() == 5, "the shears should wear by one per piece");
-            player.connection.onDisconnect(new DisconnectionDetails(Component.literal("done")));
+            helper.assertTrue(knife.getDamageValue() == 2 && blade.getDamageValue() == 3, "a tool should wear by one per piece");
+            leave(player);
         });
+    }
+
+    /** Also covers a player with a tool in each hand. */
+    @GameTest(maxTicks = 400, padding = APART)
+    public void aCowGivesThreeOrFourOfEach(GameTestHelper helper) {
+        floor(helper);
+        Cow cow = helper.spawn(EntityTypes.COW, new BlockPos(3, 1, 3));
+        kill(helper, cow);
+        ServerPlayer player = join(helper, "farmhand");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(HarvestTools.SKINNING_KNIFE));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(HarvestTools.BUTCHER_BLADE));
+        helper.onEachTick(() -> click(helper, player, cow));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(cow.isRemoved(), "the empty corpse should disappear");
+            int leather = harvested(helper, player, Items.LEATHER);
+            int beef = harvested(helper, player, Items.BEEF);
+            helper.assertTrue(leather == 3 || leather == 4, "a cow should give 3 or 4 leather, not " + leather);
+            helper.assertTrue(beef == 3 || beef == 4, "a cow should give 3 or 4 beef, not " + beef);
+            leave(player);
+        });
+    }
+
+    @GameTest
+    public void theToolsCanBeCrafted(GameTestHelper helper) {
+        ItemStack iron = new ItemStack(Items.IRON_INGOT);
+        ItemStack stick = new ItemStack(Items.STICK);
+        assertCrafts(helper, HarvestTools.SKINNING_KNIFE, CraftingInput.of(1, 2, List.of(iron, stick)));
+        assertCrafts(helper, HarvestTools.BUTCHER_BLADE, CraftingInput.of(2, 2, List.of(iron, iron, ItemStack.EMPTY, stick)));
+        helper.succeed();
+    }
+
+    private static void assertCrafts(GameTestHelper helper, Item tool, CraftingInput input) {
+        var recipe = helper.getLevel().getServer().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel());
+        helper.assertTrue(recipe.isPresent() && recipe.get().value().assemble(input).is(tool), "should craft " + tool);
     }
 
     @GameTest(maxTicks = 100, padding = APART)
@@ -95,31 +129,6 @@ public final class CorpseGameTest {
         helper.succeedWhen(() -> {
             helper.assertTrue(cow.isRemoved(), "the corpse should be gone");
             helper.assertTrue(dropped(helper, null) == 0, "and its pieces with it");
-        });
-    }
-
-    /** Counts what a cow leaves by cutting it all up, because only the corpse knows what is in it. */
-    @GameTest(maxTicks = 400, padding = APART)
-    public void aCowGivesAboutSixLeatherAndSixBeef(GameTestHelper helper) {
-        floor(helper);
-        Cow cow = helper.spawn(EntityTypes.COW, new BlockPos(3, 1, 3));
-        kill(helper, cow);
-        BlockPos at = helper.absolutePos(new BlockPos(4, 1, 5));
-        ServerPlayer player = TestPlayer.join(helper.getLevel(), "shearer", at.getX(), at.getY(), at.getZ());
-        player.setGameMode(GameType.SURVIVAL);
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHEARS));
-        helper.onEachTick(() -> {
-            if (helper.getTick() % CLICK == 0 && !cow.isRemoved()) {
-                UseEntityCallback.EVENT.invoker().interact(player, helper.getLevel(), InteractionHand.MAIN_HAND, cow, null);
-            }
-        });
-        helper.succeedWhen(() -> {
-            helper.assertTrue(cow.isRemoved(), "the empty corpse should disappear");
-            int leather = harvested(helper, player, Items.LEATHER);
-            int beef = harvested(helper, player, Items.BEEF);
-            helper.assertTrue(leather >= 5 && leather <= 7, "a cow should give 5 to 7 leather, not " + leather);
-            helper.assertTrue(beef >= 5 && beef <= 7, "a cow should give 5 to 7 beef, not " + beef);
-            player.connection.onDisconnect(new DisconnectionDetails(Component.literal("done")));
         });
     }
 
@@ -134,6 +143,24 @@ public final class CorpseGameTest {
                     + " \"fabric:attachments\".\"ecology:corpse\".pieces[{id:\"minecraft:beef\"}]"), "the meat should be saved");
             helper.succeed();
         });
+    }
+
+    private static ServerPlayer join(GameTestHelper helper, String name) {
+        BlockPos at = helper.absolutePos(new BlockPos(4, 1, 5));
+        ServerPlayer player = TestPlayer.join(helper.getLevel(), name, at.getX(), at.getY(), at.getZ());
+        player.setGameMode(GameType.SURVIVAL);
+        return player;
+    }
+
+    private static void leave(ServerPlayer player) {
+        player.connection.onDisconnect(new DisconnectionDetails(Component.literal("done")));
+    }
+
+    /** What the server does while a player holds the use button. */
+    private static void click(GameTestHelper helper, ServerPlayer player, Cow cow) {
+        if (helper.getTick() % CLICK == 0 && !cow.isRemoved()) {
+            UseEntityCallback.EVENT.invoker().interact(player, helper.getLevel(), InteractionHand.MAIN_HAND, cow, null);
+        }
     }
 
     private static void kill(GameTestHelper helper, Cow cow) {

@@ -3,8 +3,8 @@ package io.github.terrorthomaz.ecology;
 import io.github.terrorthomaz.ecology.core.EcologySettings;
 import io.github.terrorthomaz.ecology.core.Feature;
 import io.github.terrorthomaz.ecology.core.SettingsFiles;
-import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.corpse.Corpses;
+import io.github.terrorthomaz.ecology.corpse.HarvestTools;
 import io.github.terrorthomaz.ecology.herd.HerdWatch;
 import io.github.terrorthomaz.ecology.herd.Herds;
 import io.github.terrorthomaz.ecology.land.LivingLand;
@@ -49,7 +49,8 @@ public final class EcologyMod implements ModInitializer {
         if (livingLand != null) {
             livingLand.register();
         }
-        if (settings.isEnabled(Feature.HARVESTING, Species.COW)) {
+        HarvestTools.register();
+        if (HarvestTools.isOn()) {
             new Corpses().register();
         }
         herds = new Herds(settings, livingLand);

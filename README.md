@@ -21,7 +21,8 @@ tag, a leash or a saddle are prey too. Animals behind a fence are safe for as lo
 
 Well-fed wild animals have young when there is room, and hunger and thirst can kill them. The mod counts the
 wild animals per region of 256 by 256 blocks. A full region has fewer young, and wolves only have pups where
-there is enough prey. A region where nobody has been for a day or more catches up when someone returns.
+there is enough prey. A region where nobody has been for a day or more catches up when someone returns:
+young may have been born and wolves may have gone, but sheep, cows and pigs never disappear.
 Thirsty herds head for water that other animals have found, or for the nearest river or sea on the map.
 
 Animals that you keep get hungry and thirsty too, also when they have a name tag, a leash or a saddle. Feed

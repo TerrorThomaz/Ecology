@@ -225,7 +225,9 @@ public final class HerdWorld {
     /** Gives one animal its turn. */
     void decide(HerdAnimal animal, long now) {
         Herd herd = animal.herd;
+        boolean undecided = false;
         if (herd != null) {
+            planner.startTurn();
             if (needsEnabled) {
                 animal.needs = animal.needs.after(now - animal.decidedAt, herd.activity == Activity.REST,
                         Habits.of(animal.species).hungryAfter());
@@ -234,23 +236,28 @@ public final class HerdWorld {
                 planner.plan(herd, herds, animals, now);
             }
             planner.planOwnTrip(animal, now);
+            undecided = !herd.choices.isEmpty() || !animal.choices.isEmpty();
             boolean wantsDrink = herd.activity == Activity.DRINK || animal.isDrinking();
             if (wantsDrink && land.canDrink(animal)) {
                 drink(animal, herd, now);
             }
-            Order order = animal.isAfraid(now) ? Fear.react(animal, herd, grid.neighbours(animal), random)
-                    : Steering.choose(animal, herd, grid.neighbours(animal), land, random);
-            // Without needs nothing makes a sheep stop eating, so it eats only now and then.
-            if (order == Order.EAT && !needsEnabled && random.nextInt(30) != 0) {
-                order = Order.STAY;
+            // Until the plan is finished it goes on with what it was doing, unless there is danger.
+            if (animal.isAfraid(now)) {
+                animal.give(Fear.react(animal, herd, grid.neighbours(animal), random));
+            } else if (!undecided) {
+                Order order = Steering.choose(animal, herd, grid.neighbours(animal), land, random);
+                // Without needs nothing makes a sheep stop eating, so it eats only now and then.
+                if (order == Order.EAT && !needsEnabled && random.nextInt(30) != 0) {
+                    order = Order.STAY;
+                }
+                animal.give(order);
             }
-            animal.give(order);
             if (life != null && needsEnabled) {
                 life.live(animal, now - animal.decidedAt, now);
             }
         }
         animal.decidedAt = now;
-        animal.dueAt = now + (animal.isAfraid(now) ? 10 + random.nextInt(10) : ticksUntilNextTurn(animal));
+        animal.dueAt = now + (undecided ? 1 : animal.isAfraid(now) ? 10 + random.nextInt(10) : ticksUntilNextTurn(animal));
         enqueue(animal);
     }
 

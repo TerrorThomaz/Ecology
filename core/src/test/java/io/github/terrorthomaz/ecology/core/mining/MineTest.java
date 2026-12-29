@@ -126,6 +126,18 @@ class MineTest {
     }
 
     @Test
+    void theTunnelIsFourBlocksHigh() {
+        for (List<Task> tunnel : tunnels()) {
+            Set<Cell> dug = new HashSet<>();
+            tunnel.stream().filter(MineTest::isDug).forEach(task -> dug.add(new Cell(task.x(), task.y(), task.z())));
+            Set<Cell> way = new HashSet<>();
+            tunnel.forEach(task -> way.add(new Cell(task.standX(), 0, task.standZ())));
+            long high = way.stream().filter(place -> dug.contains(new Cell(place.x, 3, place.z))).count();
+            assertTrue(high >= way.size() * 0.9, "only " + high + " of " + way.size() + " places are four blocks high");
+        }
+    }
+
+    @Test
     void tunnelsTurnAndSomeHaveHalls() {
         List<List<Task>> tunnels = tunnels();
         long turning = tunnels.stream().filter(tunnel -> tunnel.stream().anyMatch(task -> Math.abs(task.z()) > 12)).count();

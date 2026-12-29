@@ -18,6 +18,8 @@ final class Course {
     private static final double HALL_SHARE = 1 / 3.0;
     private static final int WIDE_STEPS = 7;
     private static final double RADIUS = 1.7;
+    /** Four blocks from floor to ceiling. */
+    private static final double HALF_HEIGHT = 2;
     private static final double WIDER = 0.9;
     private static final double HALL_WIDER = 2.4;
     private static final double HALL_HIGHER = 0.9;
@@ -76,7 +78,7 @@ final class Course {
 
     /** Half the height of the oval here. */
     double halfHeight() {
-        return RADIUS + (wider == HALL_WIDER ? HALL_HIGHER * swell() : 0);
+        return HALF_HEIGHT + (wider == HALL_WIDER ? HALL_HIGHER * swell() : 0);
     }
 
     /** From 0 to 1 and back over the length of a wider part. */

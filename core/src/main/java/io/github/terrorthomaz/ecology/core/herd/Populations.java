@@ -40,7 +40,7 @@ public final class Populations {
      *
      * @param counts the animals that exist, by the key of their species
      * @param owed the animals that were born (or died, when negative) while nobody was there, and that still have
-     *         to appear or disappear
+     *         to appear or disappear; only predators disappear
      */
     public record SavedRegion(int x, int z, long activeAt, Map<String, Integer> counts, Map<String, Integer> owed) {
     }
@@ -62,7 +62,7 @@ public final class Populations {
             region.activeAt = from.activeAt;
             for (Species species : Species.values()) {
                 region.counts[species.ordinal()] = Math.max(0, from.counts.getOrDefault(species.key(), 0));
-                region.owed[species.ordinal()] = from.owed.getOrDefault(species.key(), 0);
+                region.owed[species.ordinal()] = owed(species, from.owed.getOrDefault(species.key(), 0));
             }
             regions.put(new RegionKey(from.x, from.z), region);
         }
@@ -203,6 +203,14 @@ public final class Populations {
         return Math.max(0, region.counts[species.ordinal()] + region.owed[species.ordinal()]);
     }
 
+    /**
+     * Sheep, cows and pigs never disappear, because they can be someone's: a large pasture looks like open land.
+     * Nobody keeps wild wolves.
+     */
+    private static int owed(Species species, int change) {
+        return species.isPredator() ? change : Math.max(0, change);
+    }
+
     private void catchUp(RegionKey key, Region region, int days) {
         double[] numbers = new double[Species.values().length];
         double preyHere = 0;
@@ -214,7 +222,7 @@ public final class Populations {
         for (Species species : Species.values()) {
             int i = species.ordinal();
             // Rounded at random, so that small changes are not always lost.
-            region.owed[i] = (int) Math.floor(numbers[i] + random.nextDouble()) - region.counts[i];
+            region.owed[i] = owed(species, (int) Math.floor(numbers[i] + random.nextDouble()) - region.counts[i]);
         }
     }
 

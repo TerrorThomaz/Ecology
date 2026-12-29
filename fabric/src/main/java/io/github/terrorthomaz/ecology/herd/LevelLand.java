@@ -38,6 +38,11 @@ final class LevelLand implements Land {
     private static final int PASTURE_CHOICES = 6;
     private static final int PASTURE_SAMPLES = 12;
     private static final int PASTURE_RADIUS = 6;
+    private static final int NEW_PASTURE_CHOICES = 10;
+    private static final double NEW_PASTURE_FROM = 40;
+    private static final double NEW_PASTURE_TO = 90;
+    /** A place this close to an earlier field is not new. */
+    private static final double SAME_FIELD = 40;
 
     private final ServerLevel level;
     private final boolean hasTrails;
@@ -110,20 +115,30 @@ final class LevelLand implements Land {
     public Optional<Spot> findPasture(Species species, double x, double z, RandomGenerator random) {
         // Equal is good enough: a rested field is better than the one just grazed.
         double here = Math.max(0.3, pasture(species, x, z, random));
-        Optional<Spot> near = bestPasture(species, x, z, 14, 30, here, random);
+        Optional<Spot> near = bestPasture(species, x, z, 14, 30, here, PASTURE_CHOICES, List.of(), random);
         // Only a place with little food is worth leaving for something far away.
-        return near.isPresent() || here > 0.5 ? near : bestPasture(species, x, z, 30, 80, here, random);
+        return near.isPresent() || here > 0.5 ? near : bestPasture(species, x, z, 30, 80, here, PASTURE_CHOICES, List.of(), random);
+    }
+
+    @Override
+    public Optional<Spot> findNewPasture(Species species, double x, double z, List<Spot> visited, RandomGenerator random) {
+        // A little less food than here is fine, because the herd goes for the change.
+        double enough = Math.max(0.3, 0.7 * pasture(species, x, z, random));
+        return bestPasture(species, x, z, NEW_PASTURE_FROM, NEW_PASTURE_TO, enough, NEW_PASTURE_CHOICES, visited, random);
     }
 
     private Optional<Spot> bestPasture(Species species, double x, double z, double from, double to, double atLeast,
-            RandomGenerator random) {
+            int choices, List<Spot> avoid, RandomGenerator random) {
         double best = atLeast;
         Spot bestSpot = null;
         BlockPos start = surface(x, z);
-        for (int i = 0; i < PASTURE_CHOICES; i++) {
+        for (int i = 0; i < choices; i++) {
             double angle = random.nextDouble(2 * Math.PI);
             double distance = random.nextDouble(from, to);
             Spot spot = new Spot(x + distance * Math.cos(angle), z + distance * Math.sin(angle));
+            if (avoid.stream().anyMatch(place -> place.distanceTo(spot.x(), spot.z()) < SAME_FIELD)) {
+                continue;
+            }
             BlockPos surface = surface(spot.x(), spot.z());
             if (start == null || surface == null || !isGentle(surface.getY() - start.getY(), distance)) {
                 continue;

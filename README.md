@@ -31,11 +31,11 @@ also eat what they catch, drink when there is water next to them, and whine when
 eight sheep, cows or pigs healthy in a test of six in-game days. Without water they die within two days.
 Kept animals only have young when a player feeds them, and they do not count as wildlife.
 
-A killed cow does not drop its leather and meat. It leaves a corpse, and a player cuts them out: hold the use button on the
-corpse with a sword or an axe in either hand. Every second gives one piece, first the leather and then the meat, and wears the
-blade by one. The corpse disappears when it is empty, and rots away after one in-game day. It holds what Minecraft would have
-dropped, so Looting and fire still count. Calves leave nothing, as before. Every dead cow leaves a corpse, whatever killed it, so
-a machine that kills cows no longer collects anything by itself.
+A killed cow does not drop its leather and meat. It stays on the ground, lying on its side, and a player harvests it: hold the
+use button on the corpse with shears in either hand. A cow gives 5 to 7 leather and then 5 to 7 beef, which takes about seven
+seconds and wears the shears by one per piece. Looting on the weapon that killed it adds more, and a burning cow gives steak.
+The corpse disappears when it is empty, and rots away after one in-game day. Calves leave nothing, as before. Every dead
+cow leaves a corpse, whatever killed it, so a machine that kills cows no longer collects anything by itself.
 
 The land reacts to the animals. Routes that herds use often wear down to bare trails, later herds stay on a trail
 they meet, and an unused one grows over again after six to nine in-game days. Grazed ground gets its grass back after two

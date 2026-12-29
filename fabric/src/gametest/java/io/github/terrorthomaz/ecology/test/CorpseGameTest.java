@@ -56,24 +56,25 @@ public final class CorpseGameTest {
 
     /** Loads the corpse from saved data, so this also covers a corpse that comes back with its chunk. */
     @GameTest(maxTicks = 300, padding = APART)
-    public void aBladeCutsEveryPieceOutOfTheCorpse(GameTestHelper helper) {
+    public void shearsTakeEveryPieceOutOfTheCorpse(GameTestHelper helper) {
         floor(helper);
         Cow cow = savedCorpse(helper, Long.MAX_VALUE);
         helper.assertTrue(EcologyMod.herds().find(cow) == null, "a corpse is not part of a herd");
         BlockPos at = helper.absolutePos(new BlockPos(4, 1, 5));
         ServerPlayer player = TestPlayer.join(helper.getLevel(), "butcher", at.getX(), at.getY(), at.getZ());
         player.setGameMode(GameType.SURVIVAL);
-        ItemStack sword = new ItemStack(Items.IRON_SWORD);
+        ItemStack shears = new ItemStack(Items.SHEARS);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
         helper.onEachTick(() -> {
             long tick = helper.getTick();
             if (tick == 60) {
-                helper.assertTrue(!cow.isRemoved() && dropped(helper, null) == 0, "bare hands should not cut anything");
-                player.setItemInHand(InteractionHand.MAIN_HAND, sword);
+                helper.assertTrue(!cow.isRemoved() && dropped(helper, null) == 0, "a sword should not harvest anything");
+                player.setItemInHand(InteractionHand.MAIN_HAND, shears);
             }
             if (tick % CLICK == 0 && !cow.isRemoved()) {
                 UseEntityCallback.EVENT.invoker().interact(player, helper.getLevel(), InteractionHand.MAIN_HAND, cow, null);
             }
-            if (tick == 90) {
+            if (tick == 76) {
                 helper.assertTrue(harvested(helper, player, Items.LEATHER) == 1 && harvested(helper, player, Items.BEEF) == 0,
                         "the hide should come off first, one piece at a time");
             }
@@ -82,7 +83,7 @@ public final class CorpseGameTest {
             helper.assertTrue(cow.isRemoved(), "the empty corpse should disappear");
             helper.assertTrue(harvested(helper, player, Items.LEATHER) == 2, "both pieces of leather should come out");
             helper.assertTrue(harvested(helper, player, Items.BEEF) == 3, "all the meat should come out");
-            helper.assertTrue(sword.getDamageValue() == 5, "the sword should wear by one per piece");
+            helper.assertTrue(shears.getDamageValue() == 5, "the shears should wear by one per piece");
             player.connection.onDisconnect(new DisconnectionDetails(Component.literal("done")));
         });
     }
@@ -94,6 +95,31 @@ public final class CorpseGameTest {
         helper.succeedWhen(() -> {
             helper.assertTrue(cow.isRemoved(), "the corpse should be gone");
             helper.assertTrue(dropped(helper, null) == 0, "and its pieces with it");
+        });
+    }
+
+    /** Counts what a cow leaves by cutting it all up, because only the corpse knows what is in it. */
+    @GameTest(maxTicks = 400, padding = APART)
+    public void aCowGivesAboutSixLeatherAndSixBeef(GameTestHelper helper) {
+        floor(helper);
+        Cow cow = helper.spawn(EntityTypes.COW, new BlockPos(3, 1, 3));
+        kill(helper, cow);
+        BlockPos at = helper.absolutePos(new BlockPos(4, 1, 5));
+        ServerPlayer player = TestPlayer.join(helper.getLevel(), "shearer", at.getX(), at.getY(), at.getZ());
+        player.setGameMode(GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHEARS));
+        helper.onEachTick(() -> {
+            if (helper.getTick() % CLICK == 0 && !cow.isRemoved()) {
+                UseEntityCallback.EVENT.invoker().interact(player, helper.getLevel(), InteractionHand.MAIN_HAND, cow, null);
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(cow.isRemoved(), "the empty corpse should disappear");
+            int leather = harvested(helper, player, Items.LEATHER);
+            int beef = harvested(helper, player, Items.BEEF);
+            helper.assertTrue(leather >= 5 && leather <= 7, "a cow should give 5 to 7 leather, not " + leather);
+            helper.assertTrue(beef >= 5 && beef <= 7, "a cow should give 5 to 7 beef, not " + beef);
+            player.connection.onDisconnect(new DisconnectionDetails(Component.literal("done")));
         });
     }
 

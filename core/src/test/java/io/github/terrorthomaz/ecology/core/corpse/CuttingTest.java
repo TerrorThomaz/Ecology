@@ -17,7 +17,7 @@ class CuttingTest {
     }
 
     @Test
-    void steadyCuttingGivesOnePiecePerSecond() {
+    void steadyCuttingGivesOnePieceEveryTwelveTicks() {
         assertEquals(3, pieces(100, 100 + 3 * Cutting.TICKS_PER_PIECE, 4));
     }
 
@@ -28,8 +28,8 @@ class CuttingTest {
 
     @Test
     void aLongPauseStartsThePieceAgain() {
-        assertEquals(0, pieces(100, 116, 4));
-        assertFalse(cutting.stroke(116 + Cutting.LONGEST_PAUSE + 1));
+        assertEquals(0, pieces(100, 108, 4));
+        assertFalse(cutting.stroke(108 + Cutting.LONGEST_PAUSE + 1));
     }
 
     @Test

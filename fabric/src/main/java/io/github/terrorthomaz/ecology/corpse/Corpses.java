@@ -24,13 +24,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
@@ -42,6 +42,9 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 public final class Corpses {
     /** One in-game day. */
     private static final int ROTS_AFTER = 24_000;
+    /** Harvesting with care gives more than Minecraft's 0 to 2 leather and 1 to 3 beef: about six of each. */
+    private static final int EXTRA_LEATHER = 5;
+    private static final int EXTRA_BEEF = 4;
     /** Minecraft removes a dead animal at 20. */
     private static final int LAST_MOMENT = 19;
     /** Falling out of the world hurts the living only, so a corpse would never stop. */
@@ -74,17 +77,32 @@ public final class Corpses {
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> use(player, hand, entity));
     }
 
-    /** Minecraft decides what a cow gives when it dies, with Looting and fire as always. That goes into the corpse. */
+    /** Minecraft decides what a cow gives when it dies, with Looting and fire as always. That and more goes into the corpse. */
     private void keepInside(Holder<LootTable> table, LootContext context, List<ItemStack> drops) {
         if (drops.isEmpty() || !(context.getOptional(LootContextParams.THIS_ENTITY) instanceof Cow cow)
                 || !cow.isDeadOrDying() || cow.isRemoved() || cow.hasAttached(CORPSE)
                 || cow.getLootTable().filter(table::is).isEmpty()) {
             return;
         }
-        List<ItemStack> pieces = drops.stream().filter(stack -> !stack.isEmpty()).map(ItemStack::copy).toList();
-        cow.setAttached(CORPSE, new Corpse(pieces, cow.level().getGameTime() + ROTS_AFTER));
+        cow.setAttached(CORPSE, new Corpse(enrich(drops), cow.level().getGameTime() + ROTS_AFTER));
         corpses.put(cow, new Cutting());
         drops.clear();
+    }
+
+    private static List<ItemStack> enrich(List<ItemStack> drops) {
+        List<ItemStack> pieces = new ArrayList<>();
+        // The hide comes off first. Minecraft's own roll for it can be zero.
+        ItemStack leather = new ItemStack(Items.LEATHER, EXTRA_LEATHER);
+        pieces.add(leather);
+        for (ItemStack drop : drops) {
+            if (ItemStack.isSameItemSameComponents(drop, leather)) {
+                leather.grow(drop.getCount());
+            } else if (!drop.isEmpty()) {
+                boolean meat = drop.is(Items.BEEF) || drop.is(Items.COOKED_BEEF);
+                pieces.add(drop.copyWithCount(drop.getCount() + (meat ? EXTRA_BEEF : 0)));
+            }
+        }
+        return List.copyOf(pieces);
     }
 
     /** Stops Minecraft from clearing the body away, for as long as there is a reason to. */
@@ -103,22 +121,22 @@ public final class Corpses {
         if (!(entity instanceof Cow cow) || !cow.isDeadOrDying() || player.isSpectator()) {
             return InteractionResult.PASS;
         }
-        ItemStack blade = player.getItemInHand(hand);
-        if (!isBlade(blade)) {
+        ItemStack shears = player.getItemInHand(hand);
+        if (!shears.is(Items.SHEARS)) {
             if (player instanceof ServerPlayer && hand == InteractionHand.MAIN_HAND && corpses.containsKey(cow)
-                    && !isBlade(player.getOffhandItem())) {
-                player.sendOverlayMessage(Component.literal("Hold use with a sword or an axe to cut the corpse"));
+                    && !player.getOffhandItem().is(Items.SHEARS)) {
+                player.sendOverlayMessage(Component.literal("Hold use with shears to harvest the corpse"));
             }
             return InteractionResult.PASS;
         }
-        // The game window does not know what is in the corpse, but it can show the stroke.
+        // The game window does not know what is in the corpse, but it can show the snip.
         if (cow.level() instanceof ServerLevel level && corpses.containsKey(cow)) {
-            cut(level, cow, player, hand, blade);
+            cut(level, cow, player, hand, shears);
         }
         return InteractionResult.SUCCESS;
     }
 
-    private void cut(ServerLevel level, Cow cow, Player player, InteractionHand hand, ItemStack blade) {
+    private void cut(ServerLevel level, Cow cow, Player player, InteractionHand hand, ItemStack shears) {
         Corpse corpse = cow.getAttached(CORPSE);
         if (corpse == null || corpse.pieces.isEmpty()) {
             return;
@@ -139,10 +157,6 @@ public final class Corpses {
         }
         cow.setAttached(CORPSE, new Corpse(List.copyOf(left), corpse.rotsAt));
         cow.spawnAtLocation(level, next.copyWithCount(1));
-        blade.hurtAndBreak(1, player, hand);
-    }
-
-    private static boolean isBlade(ItemStack stack) {
-        return stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES);
+        shears.hurtAndBreak(1, player, hand);
     }
 }

@@ -15,7 +15,9 @@ public enum Feature {
     /** Animals and plants changing the land. */
     LIVING_LAND("living_land"),
     /** Old trees dying, but only those that the living land planted itself. */
-    TREE_DEATH("tree_death");
+    TREE_DEATH("tree_death"),
+    /** Killed cows leaving a corpse that players harvest for leather and meat. */
+    HARVESTING("harvesting");
 
     private final String key;
 

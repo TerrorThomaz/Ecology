@@ -32,6 +32,21 @@ also eat what they catch, drink when there is water next to them, and whine when
 eight sheep, cows or pigs healthy in a test of six in-game days. Without water they die within two days.
 Kept animals only have young when a player feeds them, and they do not count as wildlife.
 
+A killed cow does not drop its leather and meat. It stays on the ground, lying on its side, and a player harvests it by holding
+the use button on it. A skinning knife takes the leather and a butcher blade takes the meat, in any order. With one in each hand
+you can do both in one go. A cow gives 3 or 4 leather and 3 or 4 beef, which takes four to five seconds. Looting on the weapon that
+killed it can add more, and a burning cow gives steak. The corpse disappears when it is empty, and rots away after one in-game
+day. Calves leave nothing, as before. Every dead cow leaves a corpse, whatever killed it, so a machine that kills cows no
+longer collects anything by itself.
+
+| Tool | Recipe |
+| --- | --- |
+| Skinning knife | One iron ingot above a stick |
+| Butcher blade | Two iron ingots next to each other, with a stick below one of them |
+
+Both last for 250 pieces, can be repaired with iron on an anvil, and take Unbreaking and Mending. They are new items, so
+everyone who joins needs the mod, and they disappear from a world that is opened without it.
+
 The land reacts to the animals. Routes that herds use often wear down to bare trails, later herds stay on a trail
 they meet, and an unused one grows over again after six to nine in-game days. Grazed ground gets its grass back after two
 days of rest, and dung makes new grass sprout. Grown trees drop a seed now and then, up to four a day per region of 256 by
@@ -78,7 +93,9 @@ The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It 
 The first start creates these files in `config/ecology`. Changes apply after a restart.
 
 - `features.json` switches a whole feature off: `needs`, `herding`, `food_chain`, `populations`, `pet_needs`
-  (hungry tamed wolves), `living_land` or `tree_death` (only old trees dying). With the last one off, trails that are already there stay as they are.
+  (hungry tamed wolves), `living_land`, `tree_death` (only old trees dying) or `harvesting` (cows leaving a corpse, and the recipes of the two tools).
+  With `living_land` off, trails that are already there stay as they are. With `harvesting` off, cows drop their leather
+  and meat as in unmodded Minecraft, and corpses that are still there disappear with what is in them.
 - `species/sheep.json`, `cow.json`, `pig.json` and `wolf.json` switch one animal off. With `wolf.json` off, wild wolves
   behave as in unmodded Minecraft.
 

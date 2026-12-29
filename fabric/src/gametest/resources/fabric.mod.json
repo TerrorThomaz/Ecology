@@ -7,10 +7,12 @@
   "entrypoints": {
     "main": ["io.github.terrorthomaz.ecology.test.HerdBenchmark",
       "io.github.terrorthomaz.ecology.test.FarmBenchmark",
-      "io.github.terrorthomaz.ecology.test.PenBenchmark"],
+      "io.github.terrorthomaz.ecology.test.PenBenchmark",
+      "io.github.terrorthomaz.ecology.test.MinerBenchmark"],
     "fabric-gametest": ["io.github.terrorthomaz.ecology.test.EcologyGameTest",
       "io.github.terrorthomaz.ecology.test.HerdGameTest",
-      "io.github.terrorthomaz.ecology.test.LandGameTest"],
+      "io.github.terrorthomaz.ecology.test.LandGameTest",
+      "io.github.terrorthomaz.ecology.test.MinerGameTest"],
     "fabric-client-gametest": ["io.github.terrorthomaz.ecology.test.EcologyClientGameTest"]
   },
   "depends": {

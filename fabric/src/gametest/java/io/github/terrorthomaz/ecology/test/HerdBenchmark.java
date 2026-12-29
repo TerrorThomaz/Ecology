@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.SplittableRandom;
+import java.util.Set;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -71,7 +72,7 @@ public final class HerdBenchmark implements ModInitializer {
     @Override
     public void onInitialize() {
         String mode = System.getProperty("ecology.benchmark");
-        if (mode == null || mode.equals("farms") || mode.equals("pens")) {
+        if (mode == null || Set.of("farms", "pens", "miners").contains(mode)) {
             return;
         }
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> say("%d,%s died: %s%s at %s".formatted(

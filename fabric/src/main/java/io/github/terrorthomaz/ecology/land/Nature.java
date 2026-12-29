@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Tells wild land from places where someone has built something. */
-final class Nature {
+public final class Nature {
     private static final Set<Block> ALSO_NATURAL = Set.of(Blocks.GRAVEL, Blocks.CLAY, Blocks.SANDSTONE, Blocks.RED_SANDSTONE,
             Blocks.CALCITE, Blocks.SNOW_BLOCK, Blocks.POWDER_SNOW, Blocks.ICE, Blocks.PACKED_ICE, Blocks.BLUE_ICE,
             Blocks.SUGAR_CANE, Blocks.CACTUS, Blocks.BROWN_MUSHROOM, Blocks.RED_MUSHROOM, Blocks.BROWN_MUSHROOM_BLOCK,
@@ -23,7 +23,7 @@ final class Nature {
     }
 
     /** Unknown blocks count as built, because leaving wild land alone does no harm. */
-    private static boolean isNatural(BlockState block) {
+    public static boolean isNatural(BlockState block) {
         // Minecraft marks leaves that a player has placed.
         if (block.is(BlockTags.LEAVES)) {
             return !block.getValue(LeavesBlock.PERSISTENT);
@@ -43,12 +43,12 @@ final class Nature {
     }
 
     /** Whether all the land within this distance is loaded. Only for distances of less than a chunk. */
-    static boolean isReady(ServerLevel level, BlockPos centre, int radius) {
+    public static boolean isReady(ServerLevel level, BlockPos centre, int radius) {
         return isReady(level, centre.offset(-radius, 0, -radius)) && isReady(level, centre.offset(radius, 0, radius))
                 && isReady(level, centre.offset(-radius, 0, radius)) && isReady(level, centre.offset(radius, 0, -radius));
     }
 
-    static boolean isReady(ServerLevel level, BlockPos pos) {
+    public static boolean isReady(ServerLevel level, BlockPos pos) {
         return level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),
                 SectionPos.blockToSectionCoord(pos.getZ())) != null;
     }

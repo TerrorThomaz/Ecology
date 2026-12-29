@@ -8,11 +8,50 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 /** Opens the real game, joins a single-player world and asks for the mod's status like a player would. */
 @SuppressWarnings("UnstableApiUsage")
 public final class EcologyClientGameTest implements FabricClientGameTest {
+    /** A glass-fronted tunnel with a miner at work, high in the air so that it is not in the way of the herds. */
+    private static void showMiner(ClientGameTestContext context, TestSingleplayerContext world) {
+        world.getServer().runCommand("fill -10 200 -20 60 207 20 minecraft:stone");
+        world.getServer().runCommand("fill -2 202 0 1 203 0 minecraft:air");
+        world.getServer().runCommand("fill 3 202 0 3 203 0 minecraft:iron_ore");
+        // The view goes into the rock from the south.
+        world.getServer().runCommand("fill -3 202 1 1 204 8 minecraft:air");
+        world.getServer().runCommand("setblock -1 202 0 minecraft:smithing_table");
+        world.getServer().runCommand("setblock 1 204 3 minecraft:light");
+        world.getServer().runCommand("gamerule minecraft:advance_time false");
+        world.getServer().runCommand("time set 3000");
+        world.getServer().runCommand("summon minecraft:villager 0.5 202 0.5 {VillagerData:{type:\"minecraft:plains\",profession:\"minecraft:none\",level:5}}");
+        world.getServer().runCommand("gamemode spectator @a");
+        world.getServer().runCommand("tp @a -1.5 202 4.5 -145 8");
+        for (int i = 0; i < 6; i++) {
+            context.waitTicks(60);
+            context.takeScreenshot("miner-" + i);
+        }
+        // Half a day later, from the start of the tunnel.
+        context.waitTicks(4000);
+        world.getServer().runCommand("tp @a 1.5 201.8 0.5 -90 5");
+        world.getServer().runCommand("effect give @a minecraft:night_vision infinite 0 true");
+        context.waitTicks(20);
+        context.takeScreenshot("miner-tunnel");
+        world.getServer().runCommand("effect clear @a");
+        world.getServer().runCommand("tp @a -1.5 202 4.5 -145 8");
+        // One that stands still, to see it from the front.
+        world.getServer().runCommand("summon minecraft:villager 0.5 202 1.8 {NoAI:1b,Rotation:[30f,0f],equipment:{mainhand:{id:\"minecraft:iron_pickaxe\"}},"
+                + "Xp:1,VillagerData:{type:\"minecraft:plains\",profession:\"ecology:miner\",level:1}}");
+        context.waitTicks(20);
+        context.takeScreenshot("miner-front");
+        world.getServer().runCommand("kill @e[type=villager]");
+        world.getServer().runCommand("gamerule minecraft:advance_time true");
+        world.getServer().runCommand("gamemode creative @a");
+        world.getServer().runCommand("tp @a 0 ~ 0 0 0");
+        world.getServer().runCommand("fill -10 200 -20 60 207 20 minecraft:air");
+    }
+
     @Override
     public void runTest(ClientGameTestContext context) {
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
             world.getConnection().waitForChunksRender();
             world.getServer().runCommand("time set day");
+            showMiner(context, world);
             // One row per species, all mixed close together, so that a picture shows them forming three herds.
             for (int i = 0; i < 18; i++) {
                 String kind = List.of("sheep", "cow", "pig").get(i / 6);

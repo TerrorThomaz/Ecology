@@ -6,10 +6,6 @@ import java.util.TreeMap;
 
 /** What a miner has dug up and not sold yet. It never sells more than this. */
 public final class Stock {
-    /** A miner that nobody visits does not pile up more than this many sales of one thing. */
-    private static final int MOST_SALES = 12;
-    private static final double ROCK_KEPT = 1 / 3.0;
-
     private final Map<String, Integer> items = new TreeMap<>();
 
     public Stock() {
@@ -20,17 +16,20 @@ public final class Stock {
         saved.forEach(this::add);
     }
 
-    /** Ore is always worth keeping. Most plain rock breaks into rubble; the roll is between 0 and 1. */
-    public static boolean isKept(boolean isOre, double roll) {
-        return isOre || roll < ROCK_KEPT;
+    /**
+     * Whether the miner takes what is at this place. The answer for a place stays the same, so ore that it leaves in a
+     * wall stays there for a player.
+     */
+    public boolean wants(String item, int x, int y, int z) {
+        Goods goods = Goods.of(item);
+        return goods != null && count(item) < goods.most() && Chance.at(x, y, z) < goods.kept();
     }
 
-    /** Things that miners do not sell are thrown away. */
+    /** Things that miners do not sell are thrown away, and so is what goes over the most they carry. */
     public void add(String item, int count) {
-        for (Goods goods : Goods.ALL) {
-            if (goods.item().equals(item) && count > 0) {
-                items.put(item, Math.min(count(item) + count, MOST_SALES * goods.amount()));
-            }
+        Goods goods = Goods.of(item);
+        if (goods != null && count > 0) {
+            items.put(item, Math.min(count(item) + count, goods.most()));
         }
     }
 

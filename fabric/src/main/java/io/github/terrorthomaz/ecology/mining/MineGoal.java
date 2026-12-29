@@ -104,7 +104,7 @@ final class MineGoal extends Goal {
         if (mine.isFinished()) {
             mine.lookAgain();
         }
-        task = mine.next(new LevelRock(level()));
+        task = mine.next(new LevelRock(level()), Miners.stock(villager));
         walked = 0;
         waited = 0;
         dug = 0;
@@ -208,7 +208,7 @@ final class MineGoal extends Goal {
         Kind kind = rock.at(target.getX(), target.getY(), target.getZ());
         if ((kind == Kind.ROCK || kind == Kind.ORE) && rock.isSafe(target.getX(), target.getY(), target.getZ())) {
             Stock stock = Miners.stock(villager);
-            if (Stock.isKept(kind == Kind.ORE, villager.getRandom().nextDouble())) {
+            if (stock.wants(rock.gives(target.getX(), target.getY(), target.getZ()), target.getX(), target.getY(), target.getZ())) {
                 Block.getDrops(block, level(), target, null, villager, villager.getMainHandItem())
                         .forEach(drop -> stock.add(BuiltInRegistries.ITEM.getKey(drop.getItem()).toString(), drop.getCount()));
             }

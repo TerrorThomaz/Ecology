@@ -2,11 +2,15 @@ package io.github.terrorthomaz.ecology.mining;
 
 import io.github.terrorthomaz.ecology.core.mining.Rock;
 import io.github.terrorthomaz.ecology.land.Nature;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -26,6 +30,16 @@ record LevelRock(ServerLevel level) implements Rock {
     private static final Set<Block> CAVE_GROWTH = Set.of(Blocks.AMETHYST_BLOCK, Blocks.BUDDING_AMETHYST,
             Blocks.SMALL_AMETHYST_BUD, Blocks.MEDIUM_AMETHYST_BUD, Blocks.LARGE_AMETHYST_BUD, Blocks.AMETHYST_CLUSTER,
             Blocks.POINTED_DRIPSTONE, Blocks.SULFUR_SPIKE, Blocks.MOSS_BLOCK, Blocks.OBSIDIAN, Blocks.MAGMA_BLOCK, Blocks.BEDROCK);
+    /** What breaks into something else. */
+    private static final Map<Block, Item> GIVES = Map.ofEntries(
+            Map.entry(Blocks.STONE, Items.COBBLESTONE), Map.entry(Blocks.DEEPSLATE, Items.COBBLED_DEEPSLATE),
+            Map.entry(Blocks.COAL_ORE, Items.COAL), Map.entry(Blocks.DEEPSLATE_COAL_ORE, Items.COAL),
+            Map.entry(Blocks.COPPER_ORE, Items.RAW_COPPER), Map.entry(Blocks.DEEPSLATE_COPPER_ORE, Items.RAW_COPPER),
+            Map.entry(Blocks.IRON_ORE, Items.RAW_IRON), Map.entry(Blocks.DEEPSLATE_IRON_ORE, Items.RAW_IRON),
+            Map.entry(Blocks.GOLD_ORE, Items.RAW_GOLD), Map.entry(Blocks.DEEPSLATE_GOLD_ORE, Items.RAW_GOLD),
+            Map.entry(Blocks.REDSTONE_ORE, Items.REDSTONE), Map.entry(Blocks.DEEPSLATE_REDSTONE_ORE, Items.REDSTONE),
+            Map.entry(Blocks.LAPIS_ORE, Items.LAPIS_LAZULI), Map.entry(Blocks.DEEPSLATE_LAPIS_ORE, Items.LAPIS_LAZULI),
+            Map.entry(Blocks.DIAMOND_ORE, Items.DIAMOND), Map.entry(Blocks.DEEPSLATE_DIAMOND_ORE, Items.DIAMOND));
     /** Miners stay this far from anything built. */
     private static final int FROM_BUILDINGS = 2;
     /** Earth and gravel nearer to the surface than this are left alone, so that no meadow is dug up. */
@@ -46,6 +60,12 @@ record LevelRock(ServerLevel level) implements Rock {
         boolean isOre = isOre(block);
         boolean canDig = isOre || isRock(block) || isEarth(block) && isDeep(pos);
         return canDig ? isOre ? Kind.ORE : Kind.ROCK : Kind.CLOSED;
+    }
+
+    @Override
+    public String gives(int x, int y, int z) {
+        Block block = level.getBlockState(new BlockPos(x, y, z)).getBlock();
+        return BuiltInRegistries.ITEM.getKey(GIVES.getOrDefault(block, block.asItem())).toString();
     }
 
     static boolean isOre(BlockState block) {

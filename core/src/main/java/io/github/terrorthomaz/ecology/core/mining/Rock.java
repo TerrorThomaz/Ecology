@@ -13,6 +13,9 @@ public interface Rock {
 
     Kind at(int x, int y, int z);
 
+    /** The item that the rock or ore at this place gives, or an empty text. */
+    String gives(int x, int y, int z);
+
     /** Whether this rock or ore can go without letting in water or touching a building. Slower than the rest. */
     boolean isSafe(int x, int y, int z);
 

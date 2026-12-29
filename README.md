@@ -42,14 +42,18 @@ a player has built next to, cut or added to. Trails and young trees keep away fr
 that players or villagers have built, and only Minecraft's own blocks are used, so a world stays whole without the mod.
 Turning `mobGriefing` off also stops animals from making trails and eating young trees.
 
-A villager without a job who finds a free smithing table becomes a miner, and really digs. The mine lies on the level of
-its table: a gallery on every side of the table where there is room to stand, at most 24 blocks long, with side tunnels
-of 12 blocks. The miner follows ore into the walls, puts down torches and works in the daytime, a block every five
-seconds or so. One that has traded more digs faster. It sells for emeralds what it has dug up, so a table at height -54 leads to
-diamonds and redstone, and one at height 40 to copper and iron. Ore is always kept, but plain rock such as cobblestone only
-one time in three. What is sold is gone until the miner finds more, and a mine that is dug out stays empty, so then the
-table has to move. Miners keep away from water, lava and anything that looks built, and only dig where `mobGriefing` is on.
-They can be killed by monsters, above all where a tunnel opens into a cave. Toolsmiths work at an anvil instead of a smithing table.
+A villager without a job who finds a free smithing table becomes a miner, and really digs. The mine lies on the level
+of its table: an oval tunnel of at most 48 steps that starts on a side of the table where there is room to stand. By
+chance it turns, gets wider or opens into a hall, and it bends away from what it cannot dig. After that the miner
+starts one on the next open side. It takes ore from the walls, puts down torches and works in the daytime, a block
+every three seconds or so. One that has traded more digs faster. It sells for emeralds what it has dug up, so the
+height of the table decides what you can buy. The more common something is, the less of it a miner takes and the
+sooner it has enough: every diamond, about half of the coal and iron, less than a third of the copper and a sixth of
+plain rock such as cobblestone. Ore that it does not want stays where it is, unless it is right in the way. What is
+sold is gone until the miner finds more, and a mine that is dug out stays empty, so then the table has to move. Miners
+keep away from water, lava and anything that looks built, and only dig where `mobGriefing` is on. They can be killed
+by monsters, above all where a tunnel opens into a cave. Toolsmiths work at an anvil instead of a smithing table.
+
 The server for friends comes next, and then new species.
 
 ## Layout

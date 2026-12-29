@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.terrorthomaz.ecology.core.mining.Rock.Kind;
 import io.github.terrorthomaz.ecology.core.mining.Task.Work;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -22,7 +23,6 @@ class MineTest {
 
     private static final class Mountain implements Rock {
         private final Map<Cell, Kind> special = new HashMap<>();
-        private final Set<Cell> unsafe = new HashSet<>();
         private final Set<Cell> holes = new HashSet<>();
         private final Set<Cell> torches = new HashSet<>();
 
@@ -41,8 +41,13 @@ class MineTest {
         }
 
         @Override
+        public String gives(int x, int y, int z) {
+            return at(x, y, z) == Kind.ORE ? "minecraft:diamond" : "minecraft:cobblestone";
+        }
+
+        @Override
         public boolean isSafe(int x, int y, int z) {
-            return !unsafe.contains(new Cell(x, y, z));
+            return true;
         }
 
         @Override
@@ -57,6 +62,7 @@ class MineTest {
     }
 
     private final Mountain mountain = new Mountain();
+    private final Stock stock = new Stock();
     private final Mine mine = new Mine(0, 0, 0);
 
     MineTest() {
@@ -70,9 +76,13 @@ class MineTest {
 
     /** Digs everything there is, and returns it in order. */
     private List<Task> digOut() {
+        return digOut(mine, mountain, stock);
+    }
+
+    private static List<Task> digOut(Mine mine, Mountain mountain, Stock stock) {
         List<Task> done = new ArrayList<>();
         while (!mine.isFinished()) {
-            Task task = mine.next(mountain);
+            Task task = mine.next(mountain, stock);
             if (task == null) {
                 continue;
             }
@@ -88,14 +98,46 @@ class MineTest {
         return done;
     }
 
+    private static boolean isDug(Task task) {
+        return task.work() == Work.DIG;
+    }
+
+    /** The tunnels of several stations, each in its own mountain. */
+    private static List<List<Task>> tunnels() {
+        List<List<Task>> tunnels = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            Mountain rock = new Mountain();
+            rock.open(1000 * i + 1, 0);
+            rock.set(1000 * i, 0, 0, Kind.CLOSED);
+            tunnels.add(digOut(new Mine(1000 * i, 0, 0), rock, new Stock()));
+        }
+        return tunnels;
+    }
+
     @Test
-    void digsAwayFromTheOpenSideOnTheLevelOfTheStation() {
-        List<Task> done = digOut();
-        assertEquals(new Task(Work.DIG, 2, 1, 0, 1, 0), done.getFirst());
-        assertEquals(new Task(Work.DIG, 2, 0, 0, 1, 0), done.get(1));
-        assertTrue(done.stream().allMatch(task -> task.x() > 0 && (task.y() == 0 || task.y() == 1)));
-        int columns = Mine.GALLERY - 1 + 2 * Mine.SIDE_TUNNEL * (Mine.GALLERY / Mine.BETWEEN_TUNNELS);
-        assertEquals(2 * columns, done.stream().filter(task -> task.work() == Work.DIG).count());
+    void theTunnelIsOvalAndStaysOnTheLevelOfTheStation() {
+        for (List<Task> tunnel : tunnels()) {
+            assertTrue(tunnel.stream().allMatch(task -> task.y() >= 0 && task.y() <= 5), "no deeper and not too high");
+            long[] perHeight = new long[6];
+            tunnel.stream().filter(MineTest::isDug).forEach(task -> perHeight[task.y()]++);
+            assertTrue(perHeight[1] > perHeight[0], "it should be widest above the floor");
+            assertTrue(perHeight[1] > perHeight[3], "and round at the top");
+        }
+    }
+
+    @Test
+    void tunnelsTurnAndSomeHaveHalls() {
+        List<List<Task>> tunnels = tunnels();
+        long turning = tunnels.stream().filter(tunnel -> tunnel.stream().anyMatch(task -> Math.abs(task.z()) > 12)).count();
+        long halls = tunnels.stream().filter(tunnel -> tunnel.stream().anyMatch(task -> isDug(task) && task.y() == 4)).count();
+        assertTrue(turning >= 4, "only " + turning + " of 12 tunnels turn");
+        assertTrue(halls >= 2 && halls < 12, halls + " of 12 tunnels have a hall");
+        assertTrue(tunnels.stream().mapToInt(List::size).distinct().count() > 6, "they should differ");
+    }
+
+    @Test
+    void theSameStationAlwaysGetsTheSameTunnel() {
+        assertEquals(tunnels(), tunnels());
     }
 
     @Test
@@ -105,45 +147,81 @@ class MineTest {
     }
 
     @Test
-    void takesOreFromTheWallAndFollowsIt() {
-        mountain.set(2, 0, 1, Kind.ORE);
-        mountain.set(2, 0, 2, Kind.ORE);
-        mountain.set(2, 2, 0, Kind.ORE);
-        mountain.set(2, -1, 0, Kind.ORE);
-        digOut();
-        assertEquals(Kind.OPEN, mountain.at(2, 0, 1));
-        assertEquals(Kind.OPEN, mountain.at(2, 0, 2));
-        assertEquals(Kind.OPEN, mountain.at(2, 2, 0));
-        assertEquals(Kind.ORE, mountain.at(2, -1, 0), "the floor should stay");
-    }
-
-    @Test
-    void endsATunnelAtLavaButDigsTheOthers() {
-        mountain.set(4, 0, 3, Kind.CLOSED);
+    void startsAnotherTunnelOnTheNextOpenSide() {
+        mountain.open(-1, 0);
         List<Task> done = digOut();
-        assertTrue(done.stream().noneMatch(task -> task.x() == 4 && task.z() > 3));
-        assertTrue(done.stream().anyMatch(task -> task.x() == 4 && task.z() == -Mine.SIDE_TUNNEL));
-        assertTrue(done.stream().anyMatch(task -> task.x() == Mine.GALLERY));
+        assertTrue(done.stream().anyMatch(task -> task.x() > 10));
+        assertTrue(done.stream().anyMatch(task -> task.x() < -10));
     }
 
     @Test
-    void leavesTheLastBlockInFrontOfWater() {
-        mountain.unsafe.add(new Cell(6, 0, 0));
-        mountain.set(3, 0, 1, Kind.ORE);
-        mountain.unsafe.add(new Cell(3, 0, 1));
-        assertTrue(digOut().stream().allMatch(task -> task.x() < 6));
-        assertEquals(Kind.ORE, mountain.at(3, 0, 1));
+    void bendsAwayFromLava() {
+        for (int z = -80; z <= 80; z++) {
+            for (int y = 0; y <= 8; y++) {
+                mountain.set(12, y, z, Kind.CLOSED);
+            }
+        }
+        List<Task> done = digOut();
+        assertTrue(done.stream().allMatch(task -> task.x() < 12));
+        int farthest = done.stream().mapToInt(task -> Math.abs(task.z())).max().orElseThrow();
+        assertTrue(farthest > 20, "it should go on along the lava, but got " + farthest);
     }
 
     @Test
-    void nothingBehindTheEndOfAGalleryIsDug() {
-        mountain.holes.add(new Cell(6, 0, 0));
-        assertTrue(digOut().stream().allMatch(task -> task.x() < 6));
+    void stopsWhereItCannotGoOn() {
+        for (int z = -40; z <= 40; z++) {
+            for (int x = -40; x <= 60; x++) {
+                if (x > 6 || Math.abs(z) > 3) {
+                    mountain.holes.add(new Cell(x, 0, z));
+                }
+            }
+        }
+        List<Task> done = digOut();
+        assertFalse(done.isEmpty());
+        assertTrue(done.stream().allMatch(task -> task.standX() <= 6 && Math.abs(task.standZ()) <= 3));
+        assertTrue(done.stream().filter(task -> task.y() == 0).allMatch(task -> task.x() <= 6 && Math.abs(task.z()) <= 3),
+                "it should not open the edge of a drop");
     }
 
     @Test
-    void lightsEveryJunction() {
-        assertEquals(Mine.GALLERY / Mine.BETWEEN_TUNNELS, digOut().stream().filter(task -> task.work() == Work.LIGHT).count());
+    void takesWantedOreFromTheWallAndLeavesTheFloor() {
+        for (int x = 1; x <= 20; x++) {
+            for (int z = -12; z <= 12; z++) {
+                mountain.set(x, -1, z, Kind.ORE);
+                mountain.set(x, 3, z, Kind.ORE);
+            }
+        }
+        List<Task> done = digOut();
+        assertTrue(done.stream().noneMatch(task -> task.y() < 0), "the floor should stay");
+        assertTrue(done.stream().filter(task -> task.y() == 3).count() >= 8, "diamonds in the ceiling should go");
+    }
+
+    @Test
+    void leavesOreInTheWallWhenItHasEnough() {
+        mountain.set(2, 3, 0, Kind.ORE);
+        stock.add("minecraft:diamond", 1000);
+        digOut();
+        assertEquals(Kind.OPEN, mountain.at(2, 2, 0), "the miner should be able to reach it");
+        assertEquals(Kind.ORE, mountain.at(2, 3, 0));
+    }
+
+    @Test
+    void lightsTheTunnel() {
+        assertEquals(Mine.LENGTH / 8, digOut().stream().filter(task -> task.work() == Work.LIGHT).count());
+    }
+
+    /** Halls and bends come in many combinations, and a miner should not get stuck in any of them. */
+    @Test
+    void everyTunnelEndsAndIsLit() {
+        for (int i = 0; i < 400; i++) {
+            Mountain rock = new Mountain();
+            int x = 977 * i;
+            int z = -311 * i;
+            rock.open(x + 1, z);
+            rock.set(x, 0, z, Kind.CLOSED);
+            List<Task> done = digOut(new Mine(x, 0, z), rock, new Stock());
+            assertTrue(done.stream().anyMatch(task -> task.work() == Work.LIGHT), "no torch near " + x + ", " + z);
+        }
     }
 
     @Test
@@ -151,19 +229,19 @@ class MineTest {
         digOut();
         mine.lookAgain();
         assertTrue(digOut().isEmpty());
-        set(5, Kind.ROCK);
+        set(2, Kind.ROCK);
         mine.lookAgain();
-        assertEquals(List.of(new Task(Work.DIG, 5, 0, 0, 4, 0)), digOut());
+        assertEquals(List.of(new Task(Work.DIG, 2, 0, 0, 1, 0)), digOut());
     }
 
     @Test
     void givesUpATunnelThatItCannotReach() {
-        Task first = mine.next(mountain);
+        Task first = mine.next(mountain, stock);
         mine.cannotReach(first);
-        assertEquals(first, mine.next(mountain));
+        assertEquals(first, mine.next(mountain, stock));
         mine.cannotReach(first);
         while (!mine.isFinished()) {
-            assertNull(mine.next(mountain));
+            assertNull(mine.next(mountain, stock));
         }
     }
 
@@ -188,19 +266,29 @@ class MineTest {
     void stockHasALimit() {
         Stock stock = new Stock();
         stock.add("minecraft:diamond", 1000);
-        assertEquals(12, stock.count("minecraft:diamond"));
+        assertEquals(8, stock.count("minecraft:diamond"));
     }
 
     @Test
-    void plainRockIsKeptOnlySometimes() {
-        assertTrue(Stock.isKept(true, 0.99));
-        assertTrue(Stock.isKept(false, 0.3));
-        assertFalse(Stock.isKept(false, 0.4));
+    void takesLessOfWhatIsCommon() {
+        List<String> rareToCommon = List.of("minecraft:diamond", "minecraft:raw_iron", "minecraft:redstone",
+                "minecraft:raw_copper", "minecraft:cobblestone");
+        List<Integer> taken = rareToCommon.stream().map(item -> {
+            int wanted = 0;
+            for (int i = 0; i < 1000; i++) {
+                wanted += new Stock().wants(item, i % 10, i / 100, i / 10 % 10) ? 1 : 0;
+            }
+            return wanted;
+        }).toList();
+        assertEquals(1000, taken.getFirst());
+        assertEquals(taken.stream().sorted(Comparator.reverseOrder()).toList(), taken);
+        assertTrue(taken.getLast() > 100 && taken.getLast() < 230, "a sixth of the cobblestone: " + taken);
+        assertFalse(new Stock().wants("minecraft:dirt", 0, 0, 0));
     }
 
     @Test
     void experiencedMinersDigFaster() {
-        assertEquals(100, Skill.digTicks(1));
-        assertEquals(60, Skill.digTicks(5));
+        assertEquals(60, Skill.digTicks(1));
+        assertEquals(32, Skill.digTicks(5));
     }
 }

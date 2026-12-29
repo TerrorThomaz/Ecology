@@ -6,6 +6,7 @@ import io.github.terrorthomaz.ecology.core.SettingsFiles;
 import io.github.terrorthomaz.ecology.herd.HerdWatch;
 import io.github.terrorthomaz.ecology.herd.Herds;
 import io.github.terrorthomaz.ecology.land.LivingLand;
+import io.github.terrorthomaz.ecology.mining.Miners;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.loader.api.FabricLoader;
@@ -49,6 +50,7 @@ public final class EcologyMod implements ModInitializer {
         }
         herds = new Herds(settings, livingLand);
         herds.register();
+        new Miners(settings.isEnabled(Feature.MINING), herds).register();
         herdWatch = new HerdWatch(herds);
         herdWatch.register();
         CommandRegistrationCallback.EVENT.register(

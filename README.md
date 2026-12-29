@@ -41,6 +41,15 @@ room for grass. Trees that were already in the world, and trees that players pla
 a player has built next to, cut or added to. Trails and young trees keep away from anything
 that players or villagers have built, and only Minecraft's own blocks are used, so a world stays whole without the mod.
 Turning `mobGriefing` off also stops animals from making trails and eating young trees.
+
+A villager without a job who finds a free smithing table becomes a miner, and really digs. The mine lies on the level of
+its table: a gallery on every side of the table where there is room to stand, at most 24 blocks long, with side tunnels
+of 12 blocks. The miner follows ore into the walls, puts down torches and works in the daytime, a block every five
+seconds or so. One that has traded more digs faster. It sells for emeralds what it has dug up, so a table at height -54 leads to
+diamonds and redstone, and one at height 40 to copper and iron. Ore is always kept, but plain rock such as cobblestone only
+one time in three. What is sold is gone until the miner finds more, and a mine that is dug out stays empty, so then the
+table has to move. Miners keep away from water, lava and anything that looks built, and only dig where `mobGriefing` is on.
+They can be killed by monsters, above all where a tunnel opens into a cave. Toolsmiths work at an anvil instead of a smithing table.
 The server for friends comes next, and then new species.
 
 ## Layout
@@ -69,6 +78,7 @@ You need Java 25. On Arch and CachyOS that is the `jdk25-openjdk` package.
 | `./gradlew :fabric:runBenchmark -Pbenchmark=soak` | Follows sheep, cows, pigs and a wolf pack for three in-game days in a natural world; add `-PbenchmarkDays=6` for longer |
 | `./gradlew :fabric:runBenchmark -Pbenchmark=farms` | Leaves hungry wolves outside different kinds of farms |
 | `./gradlew :fabric:runBenchmark -Pbenchmark=pens` | Shows how many animals a fenced field can feed |
+| `./gradlew :fabric:runBenchmark -Pbenchmark=miners` | Shows what miners find at four heights in a natural world, and whether they survive |
 
 The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It also needs
 [Fabric API](https://modrinth.com/mod/fabric-api).
@@ -78,7 +88,8 @@ The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It 
 The first start creates these files in `config/ecology`. Changes apply after a restart.
 
 - `features.json` switches a whole feature off: `needs`, `herding`, `food_chain`, `populations`, `pet_needs`
-  (hungry tamed wolves), `living_land` or `tree_death` (only old trees dying). With the last one off, trails that are already there stay as they are.
+  (hungry tamed wolves), `living_land`, `tree_death` (only old trees dying) or `mining`. With `living_land` off, trails that are already there stay as they are.
+  With `mining` off, the smithing table belongs to the toolsmith again.
 - `species/sheep.json`, `cow.json`, `pig.json` and `wolf.json` switch one animal off. With `wolf.json` off, wild wolves
   behave as in unmodded Minecraft.
 

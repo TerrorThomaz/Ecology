@@ -184,7 +184,8 @@ public final class Herds {
         }
     }
 
-    void charge(long nanos) {
+    /** Other work for the ecology counts for the same budget. */
+    public void charge(long nanos) {
         scheduler.charge(nanos);
     }
 

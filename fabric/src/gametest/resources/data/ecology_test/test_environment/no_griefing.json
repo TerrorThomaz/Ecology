@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:all_of",
+  "definitions": [
+    "ecology_test:working_hours",
+    {
+      "type": "minecraft:game_rules",
+      "rules": {
+        "minecraft:mob_griefing": false
+      }
+    }
+  ]
+}

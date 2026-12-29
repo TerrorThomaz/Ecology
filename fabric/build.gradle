@@ -20,7 +20,7 @@ loom {
     }
 }
 
-// Read when a benchmark run is configured: -Pbenchmark=soak, dry, farms or pens, -PbenchmarkSeed for another world,
+// Read when a benchmark run is configured: -Pbenchmark=soak, dry, farms, pens or miners, -PbenchmarkSeed for another world,
 // -PbenchmarkDays for a longer soak,
 // and -PbenchmarkDir to keep runs apart.
 def benchmarkMode = providers.gradleProperty('benchmark').getOrElse('scale')

@@ -5,57 +5,44 @@ import io.github.terrorthomaz.ecology.core.mining.Rock.Kind;
 import io.github.terrorthomaz.ecology.core.mining.Skill;
 import io.github.terrorthomaz.ecology.core.mining.Stock;
 import io.github.terrorthomaz.ecology.core.mining.Task;
-import io.github.terrorthomaz.ecology.land.Nature;
+import io.github.terrorthomaz.ecology.villager.Walk;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.GlobalPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.ai.Brain;
-import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.gamerules.GameRules;
 
 /** A miner at work: walks to the end of a tunnel and digs. At other times it lives like any villager. */
 final class MineGoal extends Goal {
-    private static final float WALK_SPEED = 0.5F;
     private static final int BETWEEN_LOOKS = 20;
     /** A mine that is dug out is only looked at again once in a while. */
     private static final int BETWEEN_ROUNDS = 1200;
-    /** Enough to cross the largest mine. */
-    private static final int LONGEST_WALK = 600;
-    /** Standing in one place this long on the way means that there is no way. */
-    private static final int LONGEST_WAIT = 100;
     private static final int BETWEEN_HITS = 6;
     private static final int CRACKS = 10;
 
     private final Villager villager;
     private final Miners miners;
+    private final Walk walk;
     private BlockPos station;
     private Mine mine;
     private Task task;
     private long nextLook;
-    private int walked;
-    private int waited;
-    private BlockPos lastPlace;
     private int dug;
 
     MineGoal(Villager villager, Miners miners) {
         this.villager = villager;
         this.miners = miners;
+        walk = new Walk(villager);
     }
 
     @Override
@@ -82,17 +69,12 @@ final class MineGoal extends Goal {
     }
 
     private boolean isWorkTime() {
-        if (!Miners.isMiner(villager) || villager.isTrading() || !villager.getBrain().isActive(Activity.WORK)
-                || !level().getGameRules().get(GameRules.MOB_GRIEFING)) {
+        BlockPos job = Miners.JOB.stationAtWork(villager);
+        if (job == null) {
             return false;
         }
-        GlobalPos job = villager.getBrain().getMemory(MemoryModuleType.JOB_SITE).orElse(null);
-        if (job == null || job.dimension() != level().dimension() || !Nature.isReady(level(), job.pos())
-                || !level().getBlockState(job.pos()).is(Miners.STATION)) {
-            return false;
-        }
-        if (!job.pos().equals(station)) {
-            station = job.pos();
+        if (!job.equals(station)) {
+            station = job;
             mine = new Mine(station.getX(), station.getY(), station.getZ());
             task = null;
         }
@@ -105,8 +87,7 @@ final class MineGoal extends Goal {
             mine.lookAgain();
         }
         task = mine.next(new LevelRock(level()), Miners.stock(villager));
-        walked = 0;
-        waited = 0;
+        walk.begin();
         dug = 0;
         if (task == null) {
             nextLook = level().getGameTime() + (mine.isFinished() ? BETWEEN_ROUNDS : BETWEEN_LOOKS);
@@ -127,7 +108,7 @@ final class MineGoal extends Goal {
         }
         task = null;
         villager.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-        villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        walk.stop();
     }
 
     private BlockPos target() {
@@ -145,9 +126,7 @@ final class MineGoal extends Goal {
             walkTo(stand);
             return;
         }
-        // Otherwise the villager would stroll off to its workstation between two hits.
-        villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-        villager.getBrain().setMemory(MemoryModuleType.LOOK_TARGET, new BlockPosTracker(target()));
+        walk.standAndLookAt(target());
         if (task.work() == Task.Work.LIGHT) {
             light();
         } else {
@@ -155,24 +134,12 @@ final class MineGoal extends Goal {
         }
     }
 
-    /** The villager's own brain does the walking, so that it opens doors and flees like any other. */
     private void walkTo(BlockPos stand) {
-        Brain<Villager> brain = villager.getBrain();
-        waited = villager.blockPosition().equals(lastPlace) ? waited + 1 : 0;
-        lastPlace = villager.blockPosition();
-        if (++walked > LONGEST_WALK || waited > LONGEST_WAIT) {
-            // Without this the villager would give up its job after a while.
-            brain.eraseMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
+        if (!walk.goOn(stand)) {
             level().destroyBlockProgress(villager.getId(), target(), -1);
             mine.cannotReach(task);
             task = null;
             nextLook = level().getGameTime() + BETWEEN_LOOKS;
-            return;
-        }
-        boolean isOnTheWay = brain.getMemory(MemoryModuleType.WALK_TARGET)
-                .filter(walk -> walk.getTarget().currentBlockPosition().equals(stand)).isPresent();
-        if (!isOnTheWay) {
-            brain.setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(stand, WALK_SPEED, 0));
         }
     }
 

@@ -46,11 +46,38 @@ public final class EcologyClientGameTest implements FabricClientGameTest {
         world.getServer().runCommand("fill -10 200 -20 60 207 20 minecraft:air");
     }
 
+    /** A beekeeper at a full hive, and one that stands still to show its hat. High in the air, like the miner. */
+    private static void showBeekeeper(ClientGameTestContext context, TestSingleplayerContext world) {
+        world.getServer().runCommand("fill -10 200 -10 10 200 10 minecraft:grass_block");
+        world.getServer().runCommand("fill -4 201 -4 4 201 -3 minecraft:poppy");
+        world.getServer().runCommand("setblock 0 201 -1 minecraft:beehive[facing=south,honey_level=5]");
+        world.getServer().runCommand("setblock 4 201 1 minecraft:honeycomb_block");
+        world.getServer().runCommand("gamerule minecraft:advance_time false");
+        world.getServer().runCommand("time set 3000");
+        world.getServer().runCommand("summon minecraft:villager 3.5 201 2.5");
+        world.getServer().runCommand("summon minecraft:villager -2.5 201 1.5 {NoAI:1b,Rotation:[-20f,0f],"
+                + "Xp:1,VillagerData:{type:\"minecraft:plains\",profession:\"ecology:beekeeper\",level:1}}");
+        world.getServer().runCommand("summon minecraft:villager -4.5 201 1.5 {NoAI:1b,Rotation:[160f,0f],"
+                + "Xp:1,VillagerData:{type:\"minecraft:plains\",profession:\"ecology:beekeeper\",level:1}}");
+        world.getServer().runCommand("gamemode spectator @a");
+        world.getServer().runCommand("tp @a -1.5 202 5.5 180 12");
+        for (int i = 0; i < 8; i++) {
+            context.waitTicks(40);
+            context.takeScreenshot("beekeeper-" + i);
+        }
+        world.getServer().runCommand("kill @e[type=villager]");
+        world.getServer().runCommand("gamerule minecraft:advance_time true");
+        world.getServer().runCommand("gamemode creative @a");
+        world.getServer().runCommand("fill -10 200 -10 10 203 10 minecraft:air");
+        world.getServer().runCommand("tp @a 0 ~ 0 0 0");
+    }
+
     @Override
     public void runTest(ClientGameTestContext context) {
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
             world.getConnection().waitForChunksRender();
             world.getServer().runCommand("time set day");
+            showBeekeeper(context, world);
             showMiner(context, world);
             // One row per species, all mixed close together, so that a picture shows them forming three herds.
             for (int i = 0; i < 18; i++) {

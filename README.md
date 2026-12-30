@@ -13,7 +13,8 @@ The mod is inspired by Klei Wright's video
 ## Status
 
 Sheep, cows and pigs live in herds: they get hungry, thirsty and tired, and the herd eats, drinks,
-rests and moves on together. One that gets too hungry or thirsty sets off by itself, and the others feel
+rests and moves on together. A herd that has eaten well walks 40 to 90 blocks to another field every few minutes, and
+not back to the ones it has just left. An animal that gets too hungry or thirsty sets off by itself, and the others feel
 a soft pull to follow. Cows stand in wide, loose herds. Pigs stay in small, close families and
 dig for roots. Wild wolves live in packs and hunt when they are hungry. One frightened animal alarms its
 herd: sheep bunch up and run, cows guard their calves, and pigs scatter or bite. Animals with a name

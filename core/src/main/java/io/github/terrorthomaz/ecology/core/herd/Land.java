@@ -26,6 +26,14 @@ public interface Land {
     /** A place with more food for this species than here, if there is one nearby. */
     Optional<Spot> findPasture(Species species, double x, double z, RandomGenerator random);
 
+    /**
+     * Good food farther away, for a herd that has time to walk. Not around any of the places in {@code visited},
+     * so that it sees more of the land instead of going back and forth.
+     */
+    default Optional<Spot> findNewPasture(Species species, double x, double z, List<Spot> visited, RandomGenerator random) {
+        return Optional.empty();
+    }
+
     /** How much of the ground around here can be eaten, from 0 to 1. */
     double pasture(Species species, double x, double z, RandomGenerator random);
 

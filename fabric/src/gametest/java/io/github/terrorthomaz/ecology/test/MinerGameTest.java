@@ -11,10 +11,12 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.Vec3;
 
 /** Checks that a villager really becomes a miner, digs on the level of its station and sells only what it found. */
@@ -39,6 +41,24 @@ public final class MinerGameTest {
             helper.assertTrue(offer(villager, Items.DIAMOND) != null, "it should sell the diamonds");
             helper.assertTrue(offer(villager, Items.RAW_IRON) == null, "it found no iron");
             helper.assertBlockPresent(Blocks.STONE, FACE.below());
+        });
+    }
+
+    /** The chest stands in the rock next to the table, and the miner has to dig around it. */
+    @GameTest(maxTicks = 6_000, padding = APART, environment = WORKING_HOURS)
+    public void aMinerBringsDiamondsToTheCopperChest(GameTestHelper helper) {
+        mountain(helper);
+        for (int side = -1; side <= 1; side++) {
+            helper.setBlock(FACE.offset(0, 1, side), Blocks.DIAMOND_ORE);
+        }
+        BlockPos chest = STATION.north();
+        helper.setBlock(chest, Blocks.COPPER_CHEST.weathering().unaffected());
+        ChestBlockEntity goods = helper.getBlockEntity(chest, ChestBlockEntity.class);
+        goods.setItem(0, new ItemStack(Items.EMERALD, 8));
+        villager(helper);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(goods.countItem(Items.DIAMOND) == 1, "there should be one diamond for eight emeralds");
+            helper.assertTrue(goods.countItem(Items.EMERALD) == 0, "it should take the payment");
         });
     }
 

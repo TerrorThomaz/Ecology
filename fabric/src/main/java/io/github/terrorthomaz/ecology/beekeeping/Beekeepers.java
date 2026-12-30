@@ -67,7 +67,7 @@ public final class Beekeepers {
                     villager.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
                 }
                 if (isOn) {
-                    villager.getGoalSelector().addGoal(0, new HarvestGoal(villager, this));
+                    villager.getGoalSelector().addGoal(Job.WORK, new HarvestGoal(villager, this));
                 }
             }
         });

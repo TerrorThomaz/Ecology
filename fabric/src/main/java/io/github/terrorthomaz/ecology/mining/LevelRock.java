@@ -110,7 +110,8 @@ record LevelRock(ServerLevel level) implements Rock {
     private static boolean belongsInMine(BlockState block) {
         return Nature.isNatural(block) || isRock(block) || isOre(block)
                 || CAVE_GROWTH.contains(block.getBlock()) || CAMP.contains(block.getBlock())
-                || block.is(BlockTags.RAILS) || block.is(BlockTags.BEDS) || block.is(BlockTags.MOB_INTERACTABLE_DOORS);
+                || block.is(BlockTags.RAILS) || block.is(BlockTags.COPPER_CHESTS)
+                || block.is(BlockTags.BEDS) || block.is(BlockTags.MOB_INTERACTABLE_DOORS);
     }
 
     @Override

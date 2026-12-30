@@ -8,6 +8,7 @@ import io.github.terrorthomaz.ecology.herd.HerdWatch;
 import io.github.terrorthomaz.ecology.herd.Herds;
 import io.github.terrorthomaz.ecology.land.LivingLand;
 import io.github.terrorthomaz.ecology.mining.Miners;
+import io.github.terrorthomaz.ecology.villager.PaidChests;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.loader.api.FabricLoader;
@@ -53,6 +54,7 @@ public final class EcologyMod implements ModInitializer {
         herds.register();
         new Miners(settings.isEnabled(Feature.MINING), herds).register();
         new Beekeepers(settings.isEnabled(Feature.BEEKEEPING), herds).register();
+        new PaidChests(settings.isEnabled(Feature.PAID_CHEST), herds).register();
         herdWatch = new HerdWatch(herds);
         herdWatch.register();
         CommandRegistrationCallback.EVENT.register(

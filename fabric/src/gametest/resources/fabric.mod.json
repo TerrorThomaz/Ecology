@@ -14,7 +14,8 @@
       "io.github.terrorthomaz.ecology.test.HerdGameTest",
       "io.github.terrorthomaz.ecology.test.LandGameTest",
       "io.github.terrorthomaz.ecology.test.MinerGameTest",
-      "io.github.terrorthomaz.ecology.test.BeekeeperGameTest"],
+      "io.github.terrorthomaz.ecology.test.BeekeeperGameTest",
+      "io.github.terrorthomaz.ecology.test.PaidChestGameTest"],
     "fabric-client-gametest": ["io.github.terrorthomaz.ecology.test.EcologyClientGameTest"]
   },
   "depends": {

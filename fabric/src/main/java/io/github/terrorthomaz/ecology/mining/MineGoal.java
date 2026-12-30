@@ -6,6 +6,7 @@ import io.github.terrorthomaz.ecology.core.mining.Skill;
 import io.github.terrorthomaz.ecology.core.mining.Stock;
 import io.github.terrorthomaz.ecology.core.mining.Task;
 import io.github.terrorthomaz.ecology.villager.Walk;
+import java.util.EnumSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -43,6 +44,7 @@ final class MineGoal extends Goal {
         this.villager = villager;
         this.miners = miners;
         walk = new Walk(villager);
+        setFlags(EnumSet.of(Flag.MOVE));
     }
 
     @Override

@@ -65,6 +65,18 @@ beekeeper looks after are left alone by the next. You provide the hives, the bee
 in-game days a hive was emptied about twice a day, and a redstone farm got a third more out of the same hives.
 Beekeepers rest when `mobGriefing` is off.
 
+Miners and beekeepers also sell while you are away. Put a copper chest against the workstation, with emeralds in it, and
+glass bottles too if you want honey. The villager walks over in working hours, takes the payment and leaves the goods,
+for its normal price. Honey goes first when there are bottles, and otherwise the most special thing that the emeralds
+are enough for. It takes nothing when the goods don't fit. You can also pay in an ordinary chest against the workstation,
+which is safer when hoppers or copper golems empty the copper chest.
+
+A copper golem can do the walking, so that the villager keeps working. Build one against the workstation, with a carved
+pumpkin on a copper block. The copper block becomes the copper chest, and the golem gets the hat of the villager. It
+fetches the goods wherever the villager is, up to 48 blocks away. Golems without a hat sort chests as always in
+Minecraft, and a golem whose workstation is gone becomes one of them again. Wax a golem with a hat, because one that
+turns into a statue loses it.
+
 The server for friends comes next, and then new species.
 
 ## Layout
@@ -104,7 +116,8 @@ The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It 
 The first start creates these files in `config/ecology`. Changes apply after a restart.
 
 - `features.json` switches a whole feature off: `needs`, `herding`, `food_chain`, `populations`, `pet_needs`
-  (hungry tamed wolves), `living_land`, `tree_death` (only old trees dying), `mining` or `beekeeping`. With `living_land` off, trails that are already there stay as they are.
+  (hungry tamed wolves), `living_land`, `tree_death` (only old trees dying), `mining`, `beekeeping`
+  or `paid_chest` (selling through a copper chest, and golems with a hat). With `living_land` off, trails that are already there stay as they are.
   With `mining` off, the smithing table belongs to the toolsmith again. With `beekeeping` off, a honeycomb block is only a block.
 - `species/sheep.json`, `cow.json`, `pig.json` and `wolf.json` switch one animal off. With `wolf.json` off, wild wolves
   behave as in unmodded Minecraft.

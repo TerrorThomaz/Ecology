@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "io.github.terrorthomaz.ecology.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["CopperGolemRendererMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

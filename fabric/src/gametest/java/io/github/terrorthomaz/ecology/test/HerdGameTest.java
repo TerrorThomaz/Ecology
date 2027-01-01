@@ -212,6 +212,21 @@ public final class HerdGameTest {
         });
     }
 
+    /** In the block next to the wolf its path ends, but its horns don't reach yet. */
+    @GameTest(maxTicks = 200, padding = APART)
+    public void cowTakesTheLastStepToAWolf(GameTestHelper helper) {
+        pen(helper);
+        helper.spawn(EntityTypes.COW, new Vec3(3.1, 1, 3.5));
+        Cow calf = helper.spawn(EntityTypes.COW, new BlockPos(2, 1, 5));
+        calf.setBaby(true);
+        Wolf wolf = helper.spawn(EntityTypes.WOLF, new Vec3(4.9, 1, 3.5));
+        wolf.setNoAi(true);
+        helper.runAfterDelay(30, () -> {
+            calf.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(wolf), 0.5F);
+            helper.succeedWhen(() -> helper.assertTrue(wolf.getHealth() < wolf.getMaxHealth(), "the cow should hit the wolf"));
+        });
+    }
+
     @GameTest(maxTicks = 200, padding = APART)
     public void cowSurvivesTheDeathOfItsEnemy(GameTestHelper helper) {
         pen(helper);

@@ -22,7 +22,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 record LevelRock(ServerLevel level) implements Rock {
     /** What people put in a mine. It is never dug up, but unlike a house it does not stop the digging next to it. */
     private static final Set<Block> CAMP = Set.of(Miners.STATION, Blocks.TORCH, Blocks.WALL_TORCH, Blocks.LANTERN,
-            Blocks.LADDER, Blocks.CHEST, Blocks.CRAFTING_TABLE, Blocks.FURNACE);
+            Blocks.LADDER, Blocks.CHEST, Blocks.TRAPPED_CHEST, Blocks.CRAFTING_TABLE, Blocks.FURNACE);
     /** Rock of special caves that Minecraft does not count as plain stone. */
     private static final Set<Block> CAVE_ROCK = Set.of(Blocks.CALCITE, Blocks.SMOOTH_BASALT, Blocks.DRIPSTONE_BLOCK,
             Blocks.SULFUR, Blocks.CINNABAR);
@@ -110,7 +110,8 @@ record LevelRock(ServerLevel level) implements Rock {
     private static boolean belongsInMine(BlockState block) {
         return Nature.isNatural(block) || isRock(block) || isOre(block)
                 || CAVE_GROWTH.contains(block.getBlock()) || CAMP.contains(block.getBlock())
-                || block.is(BlockTags.RAILS) || block.is(BlockTags.BEDS) || block.is(BlockTags.MOB_INTERACTABLE_DOORS);
+                || block.is(BlockTags.RAILS) || block.is(BlockTags.COPPER_CHESTS)
+                || block.is(BlockTags.BEDS) || block.is(BlockTags.MOB_INTERACTABLE_DOORS);
     }
 
     @Override

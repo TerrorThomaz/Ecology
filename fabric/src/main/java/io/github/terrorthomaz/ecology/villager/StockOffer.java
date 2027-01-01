@@ -1,5 +1,6 @@
 package io.github.terrorthomaz.ecology.villager;
 
+import io.github.terrorthomaz.ecology.core.selling.Sale;
 import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -24,6 +25,10 @@ public final class StockOffer extends MerchantOffer {
                 new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(item)), amount),
                 sales, experience, PRICE_MULTIPLIER);
         this.whenSold = whenSold;
+    }
+
+    Sale sale() {
+        return new Sale(getResult().getCount(), getBaseCostA().getCount(), getItemCostB().isPresent(), getMaxUses() - getUses(), getXp());
     }
 
     @Override

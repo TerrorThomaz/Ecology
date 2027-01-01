@@ -6,11 +6,11 @@ import io.github.terrorthomaz.ecology.core.beekeeping.Rounds;
 import io.github.terrorthomaz.ecology.land.Nature;
 import io.github.terrorthomaz.ecology.villager.Walk;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -55,6 +55,7 @@ final class HarvestGoal extends Goal {
         this.villager = villager;
         this.beekeepers = beekeepers;
         walk = new Walk(villager);
+        setFlags(EnumSet.of(Flag.MOVE));
     }
 
     @Override
@@ -106,7 +107,7 @@ final class HarvestGoal extends Goal {
         for (GlobalPos place : own) {
             BlockPos pos = place.pos();
             if (!notBefore.containsKey(pos) && Nature.isReady(level, pos, 1) && isFull(level.getBlockState(pos))) {
-                stand = standBeside(pos);
+                stand = Walk.placeBeside(villager, pos, REACH_UP);
                 if (stand != null) {
                     hive = pos;
                     walk.begin();
@@ -120,22 +121,6 @@ final class HarvestGoal extends Goal {
 
     private static boolean isFull(BlockState block) {
         return block.is(BlockTags.BEEHIVES) && block.getValueOrElse(BeehiveBlock.HONEY_LEVEL, 0) >= BeehiveBlock.MAX_HONEY_LEVELS;
-    }
-
-    /** The nearest place next to the hive, or lower, where a villager can stand. */
-    private BlockPos standBeside(BlockPos hive) {
-        return BlockPos.betweenClosedStream(hive.offset(-1, -REACH_UP, -1), hive.offset(1, 0, 1)).map(BlockPos::immutable)
-                .filter(this::canStand).min(Comparator.comparingDouble(pos -> pos.distSqr(villager.blockPosition()))).orElse(null);
-    }
-
-    private boolean canStand(BlockPos feet) {
-        BlockPos floor = feet.below();
-        return isOpen(feet) && isOpen(feet.above()) && level().getBlockState(floor).isFaceSturdy(level(), floor, Direction.UP);
-    }
-
-    private boolean isOpen(BlockPos pos) {
-        BlockState block = level().getBlockState(pos);
-        return block.getFluidState().isEmpty() && !block.is(BlockTags.FIRE) && block.getCollisionShape(level(), pos).isEmpty();
     }
 
     @Override

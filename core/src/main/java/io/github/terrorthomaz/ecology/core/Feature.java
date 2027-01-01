@@ -19,7 +19,9 @@ public enum Feature {
     /** Villagers who dig for what they sell. */
     MINING("mining"),
     /** Villagers who empty beehives and sell what the bees made. */
-    BEEKEEPING("beekeeping");
+    BEEKEEPING("beekeeping"),
+    /** Working villagers and their golems who sell through a copper chest. */
+    PAID_CHEST("paid_chest");
 
     private final String key;
 

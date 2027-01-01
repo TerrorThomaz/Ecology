@@ -66,8 +66,8 @@ public final class Miners {
                     villager.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
                 }
                 if (isOn) {
-                    villager.getGoalSelector().addGoal(0, new MineGoal(villager, this));
-                    villager.getGoalSelector().addGoal(0, new StayNearGoal(villager));
+                    villager.getGoalSelector().addGoal(Job.WORK, new MineGoal(villager, this));
+                    villager.getGoalSelector().addGoal(Job.WORK, new StayNearGoal(villager));
                 }
             }
         });

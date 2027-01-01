@@ -6,6 +6,6 @@ import net.fabricmc.api.ClientModInitializer;
 public final class EcologyClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        // Nothing to show yet. The herd debug view is the first thing to register here.
+        HatLayer.register();
     }
 }

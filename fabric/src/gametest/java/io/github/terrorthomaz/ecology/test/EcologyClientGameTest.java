@@ -46,7 +46,7 @@ public final class EcologyClientGameTest implements FabricClientGameTest {
         world.getServer().runCommand("fill -10 200 -20 60 207 20 minecraft:air");
     }
 
-    /** A beekeeper at a full hive, and one that stands still to show its hat. High in the air, like the miner. */
+    /** A beekeeper at a full hive, one that stands still to show its hat, and a golem with and without one. High in the air, like the miner. */
     private static void showBeekeeper(ClientGameTestContext context, TestSingleplayerContext world) {
         world.getServer().runCommand("fill -10 200 -10 10 200 10 minecraft:grass_block");
         world.getServer().runCommand("fill -4 201 -4 4 201 -3 minecraft:poppy");
@@ -59,12 +59,30 @@ public final class EcologyClientGameTest implements FabricClientGameTest {
                 + "Xp:1,VillagerData:{type:\"minecraft:plains\",profession:\"ecology:beekeeper\",level:1}}");
         world.getServer().runCommand("summon minecraft:villager -4.5 201 1.5 {NoAI:1b,Rotation:[160f,0f],"
                 + "Xp:1,VillagerData:{type:\"minecraft:plains\",profession:\"ecology:beekeeper\",level:1}}");
+        // Built against the honeycomb block, and out in the field.
+        for (String place : List.of("3 201 1", "1 201 1")) {
+            world.getServer().runCommand("setblock " + place + " minecraft:copper_block");
+            world.getServer().runCommand("setblock " + place.replace("201", "202") + " minecraft:carved_pumpkin");
+        }
+        world.getServer().runCommand("item replace block 3 201 1 container.0 with minecraft:emerald 5");
         world.getServer().runCommand("gamemode spectator @a");
         world.getServer().runCommand("tp @a -1.5 202 5.5 180 12");
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 12; i++) {
             context.waitTicks(40);
             context.takeScreenshot("beekeeper-" + i);
         }
+        // Three that stand still: one for each hat, and an ordinary golem.
+        world.getServer().runCommand("kill @e[type=copper_golem]");
+        List<String> jobs = List.of("beekeeper", "miner", "");
+        for (int i = 0; i < jobs.size(); i++) {
+            String hat = jobs.get(i).isEmpty() ? "" : ",\"fabric:attachments\":{\"ecology:helper\":{station:{dimension:\"minecraft:overworld\",pos:[I;4,201,1]},job:\""
+                    + jobs.get(i) + "\"}}";
+            world.getServer().runCommand("summon copper_golem " + (-2 + 1.5 * i) + " 201 3 {NoAI:1b,Rotation:[" + (20 - 20 * i) + "f,0f]" + hat + "}");
+        }
+        world.getServer().runCommand("tp @a -0.5 200.6 6 180 10");
+        context.waitTicks(20);
+        context.takeScreenshot("golem-hats");
+        world.getServer().runCommand("kill @e[type=copper_golem]");
         world.getServer().runCommand("kill @e[type=villager]");
         world.getServer().runCommand("gamerule minecraft:advance_time true");
         world.getServer().runCommand("gamemode creative @a");

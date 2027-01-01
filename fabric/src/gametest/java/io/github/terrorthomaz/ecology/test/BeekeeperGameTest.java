@@ -11,6 +11,7 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
@@ -149,5 +150,8 @@ public final class BeekeeperGameTest {
             }
         }
         helper.setBlock(STATION, Beekeepers.STATION);
+        // They walk out of the land that a test keeps active, and would stand still there.
+        ChunkPos middle = ChunkPos.containing(helper.absolutePos(STATION));
+        ChunkPos.rangeClosed(middle, 1).forEach(chunk -> helper.getLevel().setChunkForced(chunk.x(), chunk.z(), true));
     }
 }

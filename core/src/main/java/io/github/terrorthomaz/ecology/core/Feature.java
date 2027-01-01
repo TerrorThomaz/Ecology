@@ -17,7 +17,9 @@ public enum Feature {
     /** Old trees dying, but only those that the living land planted itself. */
     TREE_DEATH("tree_death"),
     /** Villagers who dig for what they sell. */
-    MINING("mining");
+    MINING("mining"),
+    /** Villagers who empty beehives and sell what the bees made. */
+    BEEKEEPING("beekeeping");
 
     private final String key;
 

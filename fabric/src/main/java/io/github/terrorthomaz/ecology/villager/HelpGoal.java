@@ -104,9 +104,17 @@ final class HelpGoal extends Goal {
             nextLook = level().getGameTime() + BETWEEN_LOOKS;
             findWork(station);
             if (villager == null && stand == null && !golem.blockPosition().closerThan(station, STAYS_AROUND)) {
-                golem.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(station, SPEED, 2));
+                goHome(station);
             }
             chests.charge(System.nanoTime() - started);
+        }
+    }
+
+    /** A walk to the station itself, which is solid, would end on the land above it when that lies under the ground. */
+    private void goHome(BlockPos station) {
+        BlockPos home = Nature.isReady(level(), station, 1) ? Walk.placeBeside(golem, station, 1) : null;
+        if (home != null) {
+            golem.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(home, SPEED, 2));
         }
     }
 

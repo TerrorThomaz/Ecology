@@ -137,6 +137,10 @@ final class HerdGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
+        if (action == eating && animal.isAfraid(mob.level().getServer().getTickCount())) {
+            // No mouthful of grass is worth waiting for a wolf.
+            return false;
+        }
         if (action != null) {
             return action.canContinueToUse();
         }

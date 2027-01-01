@@ -4,6 +4,7 @@ import io.github.terrorthomaz.ecology.EcologyMod;
 import io.github.terrorthomaz.ecology.core.Species;
 import io.github.terrorthomaz.ecology.core.herd.HerdAnimal;
 import io.github.terrorthomaz.ecology.core.herd.Needs;
+import io.github.terrorthomaz.ecology.core.herd.Order;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -84,6 +85,30 @@ public final class HerdGameTest {
                 helper.getLevel().getFluidState(BlockPos.containing(sheep.x(), sheep.y(), sheep.z())).isEmpty()
                         && helper.getLevel().getFluidState(BlockPos.containing(sheep.x(), sheep.y() - 0.5, sheep.z())).isEmpty(),
                 "the sheep should stand on land")));
+    }
+
+    /** The one that eats is not hurt itself, so only the alarm of the herd can make it stop. */
+    @GameTest(maxTicks = 1_000, padding = APART)
+    public void dangerInterruptsAMeal(GameTestHelper helper) {
+        pen(helper);
+        Sheep eating = helper.spawn(EntityTypes.SHEEP, new BlockPos(2, 1, 2));
+        Sheep other = helper.spawn(EntityTypes.SHEEP, new BlockPos(5, 1, 5));
+        Wolf wolf = helper.spawn(EntityTypes.WOLF, new BlockPos(5, 1, 2));
+        wolf.setNoAi(true);
+        HerdAnimal animal = EcologyMod.herds().find(eating);
+        EcologyMod.herds().setNeeds(eating, new Needs(0.9F, 0, 0));
+        AtomicBoolean started = new AtomicBoolean();
+        helper.onEachTick(() -> {
+            if (animal.order() == Order.EAT && !started.getAndSet(true)) {
+                float hunger = animal.needs().hunger();
+                helper.runAfterDelay(3, () -> other.hurtServer(helper.getLevel(),
+                        helper.getLevel().damageSources().mobAttack(wolf), 0.5F));
+                helper.runAfterDelay(60, () -> {
+                    helper.assertTrue(animal.needs().hunger() >= hunger, "the sheep should not finish its meal");
+                    helper.succeed();
+                });
+            }
+        });
     }
 
     @GameTest(maxTicks = 2_000, padding = APART)

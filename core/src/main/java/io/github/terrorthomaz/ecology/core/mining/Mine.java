@@ -4,7 +4,9 @@ import io.github.terrorthomaz.ecology.core.mining.Rock.Kind;
 import io.github.terrorthomaz.ecology.core.mining.Task.Work;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The mine around one workstation, on the level of that station: an oval tunnel with a flat floor that follows a
@@ -54,7 +56,8 @@ public final class Mine {
     private Place corner;
     private List<Cell> cells = List.of();
     private int nextCell;
-    private Task unreachable;
+    /** What the miner could not get to in this round. */
+    private final Set<Task> unreachable = new HashSet<>();
 
     public Mine(int x, int y, int z) {
         this.x = x;
@@ -96,6 +99,7 @@ public final class Mine {
 
     /** Look at everything again, because the world may have changed. */
     public void lookAgain() {
+        unreachable.clear();
         startSide(0);
     }
 
@@ -106,12 +110,7 @@ public final class Mine {
 
     /** The miner could not get to a task. Something may have fallen behind it, so look again once before giving up. */
     public void cannotReach(Task task) {
-        if (task.equals(unreachable)) {
-            startSide(side + 1);
-        } else {
-            unreachable = task;
-            lookAgain();
-        }
+        startSide(unreachable.add(task) ? 0 : side + 1);
     }
 
     private void finishStep() {
@@ -191,7 +190,8 @@ public final class Mine {
 
     /** Whether the miner can walk here, or could. Both blocks at once, so that nobody digs halfway towards lava. */
     private boolean canPass(Place place, Rock rock) {
-        return rock.hasFloor(place.x, y, place.z) && isOpenOrCanOpen(place.x, y, place.z, rock)
+        return rock.at(place.x, y, place.z) != Kind.CLOSED && rock.hasFloor(place.x, y, place.z)
+                && isOpenOrCanOpen(place.x, y, place.z, rock)
                 && isOpenOrCanOpen(place.x, y + 1, place.z, rock);
     }
 

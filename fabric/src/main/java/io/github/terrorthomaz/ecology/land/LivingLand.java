@@ -158,6 +158,10 @@ public final class LivingLand {
 
     /** Lets everything in one chunk happen that is due. */
     private void recover(ServerLevel level, LevelChunk chunk, long now) {
+        // At the edge of the loaded land nobody can tell whether the next block is wild. What is due can wait.
+        if (!Nature.isReady(level, chunk.getPos().getMiddleBlockPosition(0), 9)) {
+            return;
+        }
         GroundMemory memory = chunk.getAttached(GROUND);
         List<Due> due = memory.recover(chunk.getPos().x(), chunk.getPos().z(), now);
         for (Due change : due) {

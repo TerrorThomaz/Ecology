@@ -28,6 +28,8 @@ final class StayNearGoal extends Goal {
 
     private final Villager villager;
     private BlockPos goal;
+    /** Lasts until it is there. Halfway down the stairs it is already on its level, but every stroll leads up again. */
+    private boolean isReturning;
     private long nextTry;
 
     StayNearGoal(Villager villager) {
@@ -57,9 +59,11 @@ final class StayNearGoal extends Goal {
         }
         BlockPos station = job.pos();
         BlockPos here = villager.blockPosition();
-        if (!isOnLevel(here, station) || isOff && !isAround(here, station)) {
+        isReturning = isReturning && isOff && !here.closerThan(station, CLOSE_ENOUGH + 2);
+        if (isReturning || !isOnLevel(here, station) || isOff && !isAround(here, station)) {
             // At work the villager's own brain and the digging bring it back.
             if (isOff) {
+                isReturning = true;
                 goBack(level, brain, station);
             }
             return;

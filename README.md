@@ -78,6 +78,9 @@ fetches the goods wherever the villager is, up to 48 blocks away. Golems without
 Minecraft, and a golem whose workstation is gone becomes one of them again. Wax a golem with a hat, because one that
 turns into a statue loses it.
 
+In a world from before this mod or an older version of it, Minecraft doesn't notice the workstations that were already
+there. Break such a smithing table or honeycomb block and place it again, and a villager can get the job.
+
 The server for friends comes next, and then new species.
 
 ## Layout

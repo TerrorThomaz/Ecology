@@ -48,7 +48,7 @@ public final class MinerGameTest {
         });
     }
 
-    /** The chest stands in the rock next to the table, and the miner has to dig around it. */
+    /** The chests stand in the rock next to the table, and the miner has to dig around them. */
     @GameTest(maxTicks = 6_000, padding = APART, environment = WORKING_HOURS)
     public void aMinerBringsDiamondsToTheCopperChest(GameTestHelper helper) {
         mountain(helper);
@@ -58,11 +58,13 @@ public final class MinerGameTest {
         BlockPos chest = STATION.north();
         helper.setBlock(chest, Blocks.COPPER_CHEST.weathering().unaffected());
         ChestBlockEntity goods = helper.getBlockEntity(chest, ChestBlockEntity.class);
-        goods.setItem(0, new ItemStack(Items.EMERALD, 8));
+        helper.setBlock(STATION.south(), Blocks.TRAPPED_CHEST);
+        ChestBlockEntity payment = helper.getBlockEntity(STATION.south(), ChestBlockEntity.class);
+        payment.setItem(0, new ItemStack(Items.EMERALD, 8));
         villager(helper);
         helper.succeedWhen(() -> {
             helper.assertTrue(goods.countItem(Items.DIAMOND) == 1, "there should be one diamond for eight emeralds");
-            helper.assertTrue(goods.countItem(Items.EMERALD) == 0, "it should take the payment");
+            helper.assertTrue(payment.isEmpty(), "it should take the payment");
         });
     }
 

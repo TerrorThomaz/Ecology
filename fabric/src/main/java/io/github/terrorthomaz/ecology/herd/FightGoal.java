@@ -14,6 +14,8 @@ final class FightGoal extends Goal {
     private static final float PIG_DAMAGE = 1;
     private static final double PUSH = 0.7;
     private static final int LONGEST_CHARGE = 30;
+    private static final double SPEED = 1.5;
+    private static final double LAST_STEP = 2.5;
 
     private final PathfinderMob mob;
     private final HerdAnimal animal;
@@ -36,7 +38,7 @@ final class FightGoal extends Goal {
         enemy = threat instanceof LivingEntity living && living.isAlive() ? living : null;
         ticksLeft = adjustedTickDelay(LONGEST_CHARGE);
         if (enemy != null) {
-            mob.getNavigation().moveTo(enemy, 1.5);
+            mob.getNavigation().moveTo(enemy, SPEED);
         }
     }
 
@@ -60,6 +62,9 @@ final class FightGoal extends Goal {
                 enemy.knockback(PUSH, mob.getX() - enemy.getX(), mob.getZ() - enemy.getZ(), source, damage);
             }
             ticksLeft = 0;
+        } else if (mob.getNavigation().isDone() && mob.distanceToSqr(enemy) < LAST_STEP * LAST_STEP) {
+            // A path ends in the block next to the enemy, and that can be just too far away to hit it.
+            mob.getMoveControl().setWantedPosition(enemy.getX(), enemy.getY(), enemy.getZ(), SPEED);
         }
     }
 

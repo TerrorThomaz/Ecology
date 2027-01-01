@@ -1,5 +1,6 @@
 package io.github.terrorthomaz.ecology;
 
+import io.github.terrorthomaz.ecology.beekeeping.Beekeepers;
 import io.github.terrorthomaz.ecology.core.EcologySettings;
 import io.github.terrorthomaz.ecology.core.Feature;
 import io.github.terrorthomaz.ecology.core.SettingsFiles;
@@ -51,6 +52,7 @@ public final class EcologyMod implements ModInitializer {
         herds = new Herds(settings, livingLand);
         herds.register();
         new Miners(settings.isEnabled(Feature.MINING), herds).register();
+        new Beekeepers(settings.isEnabled(Feature.BEEKEEPING), herds).register();
         herdWatch = new HerdWatch(herds);
         herdWatch.register();
         CommandRegistrationCallback.EVENT.register(

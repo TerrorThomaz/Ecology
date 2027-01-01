@@ -8,11 +8,13 @@
     "main": ["io.github.terrorthomaz.ecology.test.HerdBenchmark",
       "io.github.terrorthomaz.ecology.test.FarmBenchmark",
       "io.github.terrorthomaz.ecology.test.PenBenchmark",
-      "io.github.terrorthomaz.ecology.test.MinerBenchmark"],
+      "io.github.terrorthomaz.ecology.test.MinerBenchmark",
+      "io.github.terrorthomaz.ecology.test.BeekeeperBenchmark"],
     "fabric-gametest": ["io.github.terrorthomaz.ecology.test.EcologyGameTest",
       "io.github.terrorthomaz.ecology.test.HerdGameTest",
       "io.github.terrorthomaz.ecology.test.LandGameTest",
-      "io.github.terrorthomaz.ecology.test.MinerGameTest"],
+      "io.github.terrorthomaz.ecology.test.MinerGameTest",
+      "io.github.terrorthomaz.ecology.test.BeekeeperGameTest"],
     "fabric-client-gametest": ["io.github.terrorthomaz.ecology.test.EcologyClientGameTest"]
   },
   "depends": {

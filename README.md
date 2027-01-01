@@ -57,6 +57,15 @@ elsewhere. Miners keep away from water, lava and anything that looks built, and 
 can be killed by monsters, above all where a tunnel opens into a cave. Toolsmiths work at an anvil instead of a
 smithing table.
 
+A villager without a job who finds a free honeycomb block becomes a beekeeper. In working hours it walks to full
+beehives and wild bee nests within 16 blocks of that block, calms the bees with smoke and empties the hive. It sells
+three honeycombs for an emerald, and a bottle of honey for an emerald and an empty bottle. It has only what the bees
+made: a full hive gives three honeycombs or one portion of honey, and it stops when it has 24 honeycombs and eight
+portions. A new beekeeper looks after the four nearest hives, and one more with every level up to eight. Hives that one
+beekeeper looks after are left alone by the next. You provide the hives, the bees and the flowers. In a test of three
+in-game days a hive was emptied about twice a day, and a redstone farm got a third more out of the same hives.
+Beekeepers rest when `mobGriefing` is off.
+
 The server for friends comes next, and then new species.
 
 ## Layout
@@ -86,6 +95,7 @@ You need Java 25. On Arch and CachyOS that is the `jdk25-openjdk` package.
 | `./gradlew :fabric:runBenchmark -Pbenchmark=farms` | Leaves hungry wolves outside different kinds of farms |
 | `./gradlew :fabric:runBenchmark -Pbenchmark=pens` | Shows how many animals a fenced field can feed |
 | `./gradlew :fabric:runBenchmark -Pbenchmark=miners` | Shows what miners find at four heights in a natural world, and whether they survive |
+| `./gradlew :fabric:runBenchmark -Pbenchmark=beekeepers` | Compares beekeepers with a redstone honey farm |
 
 The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It also needs
 [Fabric API](https://modrinth.com/mod/fabric-api).
@@ -95,8 +105,8 @@ The finished mod is `fabric/build/libs/ecology-fabric-26.4.1-<version>.jar`. It 
 The first start creates these files in `config/ecology`. Changes apply after a restart.
 
 - `features.json` switches a whole feature off: `needs`, `herding`, `food_chain`, `populations`, `pet_needs`
-  (hungry tamed wolves), `living_land`, `tree_death` (only old trees dying) or `mining`. With `living_land` off, trails that are already there stay as they are.
-  With `mining` off, the smithing table belongs to the toolsmith again.
+  (hungry tamed wolves), `living_land`, `tree_death` (only old trees dying), `mining` or `beekeeping`. With `living_land` off, trails that are already there stay as they are.
+  With `mining` off, the smithing table belongs to the toolsmith again. With `beekeeping` off, a honeycomb block is only a block.
 - `species/sheep.json`, `cow.json`, `pig.json` and `wolf.json` switch one animal off. With `wolf.json` off, wild wolves
   behave as in unmodded Minecraft.
 

@@ -72,7 +72,7 @@ public final class HerdBenchmark implements ModInitializer {
     @Override
     public void onInitialize() {
         String mode = System.getProperty("ecology.benchmark");
-        if (mode == null || Set.of("farms", "pens", "miners").contains(mode)) {
+        if (mode == null || Set.of("farms", "pens", "miners", "beekeepers").contains(mode)) {
             return;
         }
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> say("%d,%s died: %s%s at %s".formatted(

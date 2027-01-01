@@ -56,6 +56,10 @@ public final class Herd {
     /** How near the herd was to its destination when the trip was last extended. */
     double closestSoFar;
     long grazingSince;
+    /** The fields it left last, so that it does not walk straight back to them. */
+    final List<Spot> visited = new ArrayList<>();
+    /** After a long walk that turned out to be impossible, such as in a fenced field, it looks nearby for a while. */
+    long noFarPastureUntil;
     /** After a trip that failed, such as in a fenced field, the herd stays put for a while. */
     long noTripsUntil;
     /** The same for water, kept apart so that a dry place does not stop a herd from finding grass. */
@@ -124,6 +128,14 @@ public final class Herd {
             poorWater.removeFirst();
         }
         knownWater = null;
+    }
+
+    /** Remembers a field that it has just left. */
+    void leaveField(Spot field, int remember) {
+        visited.add(field);
+        if (visited.size() > remember) {
+            visited.removeFirst();
+        }
     }
 
     /** How far members spread out before they walk back. Grows with the area the herd needs. */

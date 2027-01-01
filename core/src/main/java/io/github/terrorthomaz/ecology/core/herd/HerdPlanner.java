@@ -13,6 +13,8 @@ final class HerdPlanner {
     private static final int TRIP_TIME = 1_200;
     private static final int AFTER_FAILED_TRIP = 6_000;
     private static final int SAME_FIELD_TIME = 2_400;
+    /** On good grass a herd is never hungry, but after this long it goes to see something else. */
+    private static final int CONTENT_FIELD_TIME = 4_800;
     /** While animals keep reaching the water, the others get this much longer. */
     private static final int WAIT_FOR_DRINKERS = 600;
     private static final int AFTER_PARTIAL_TRIP = 1_200;
@@ -22,6 +24,9 @@ final class HerdPlanner {
     private static final double PROGRESS = 5;
     private static final int LONGER_TRIP = 600;
     private static final int SEARCH_CHOICES = 24;
+    private static final int VISITED_FIELDS = 4;
+    /** A herd that is hungrier than this takes the closest food instead of a long walk. */
+    private static final float TOO_HUNGRY_TO_ROAM = 0.6F;
     private static final double JOIN_DISTANCE = 64;
     /** A wolf that lost its pack hears it howl from far away. */
     private static final double HOWL_DISTANCE = 200;
@@ -151,18 +156,45 @@ final class HerdPlanner {
         });
         boolean fieldIsDone = now - herd.grazingSince > SAME_FIELD_TIME
                 || land.pasture(herd.species, herd.x, herd.z, random) < 0.4;
-        if (mayTravel && herd.hunger > 0.2F && fieldIsDone) {
+        boolean hungry = herd.hunger > 0.2F && fieldIsDone;
+        boolean mayRoam = herd.hunger < TOO_HUNGRY_TO_ROAM && now >= herd.noFarPastureUntil;
+        if (mayTravel && (hungry || mayRoam && now - herd.grazingSince > CONTENT_FIELD_TIME)) {
             herd.grazingSince = now;
             herd.choices.first(later -> {
                 // Try another direction soon if this place has nothing to offer.
                 herd.grazingSince = later - SAME_FIELD_TIME + AFTER_NO_ROUTE;
                 return false;
             });
-            searched = true;
-            land.findPasture(herd.species, herd.x, herd.z, random).ifPresent(pasture ->
-                    herd.choices.first(later -> travel(herd, Activity.TRAVEL, pasture, animals, later)));
+            herd.choices.first(later -> {
+                if (!hungry) {
+                    return false;
+                }
+                searched = true;
+                land.findPasture(herd.species, herd.x, herd.z, random).ifPresent(pasture ->
+                        herd.choices.first(evenLater -> moveOn(herd, pasture, animals, evenLater)));
+                return false;
+            });
+            if (mayRoam) {
+                searched = true;
+                land.findNewPasture(herd.species, herd.x, herd.z, herd.visited, random).ifPresent(pasture -> {
+                    herd.choices.first(later -> {
+                        herd.noFarPastureUntil = later + AFTER_FAILED_TRIP;
+                        return false;
+                    });
+                    herd.choices.first(later -> moveOn(herd, pasture, animals, later));
+                });
+            }
         }
         return false;
+    }
+
+    private boolean moveOn(Herd herd, Spot pasture, Collection<HerdAnimal> animals, long now) {
+        Spot field = new Spot(herd.x, herd.z);
+        if (!travel(herd, Activity.TRAVEL, pasture, animals, now)) {
+            return false;
+        }
+        herd.leaveField(field, VISITED_FIELDS);
+        return true;
     }
 
     private boolean isTripOver(Herd herd, long now) {

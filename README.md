@@ -52,7 +52,8 @@ has dug up, so the height of the table decides what you can buy. The more common
 takes and the sooner it has enough: every diamond, about half of the coal and iron, less than a third of the copper
 and a sixth of plain rock such as cobblestone. Ore that it does not want stays where it is, unless it is right in the
 way. What is sold is gone until the miner finds more, and a mine that is dug out stays empty, so then the table has to
-move. Miners keep away from water, lava and anything that looks built, and only dig where `mobGriefing` is on. They
+move. When it doesn't work a miner stays within 16 blocks of its table, on the same level, unless it has a bed or a bell
+elsewhere. Miners keep away from water, lava and anything that looks built, and only dig where `mobGriefing` is on. They
 can be killed by monsters, above all where a tunnel opens into a cave. Toolsmiths work at an anvil instead of a
 smithing table.
 

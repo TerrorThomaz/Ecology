@@ -6,8 +6,10 @@ import java.util.stream.IntStream;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.item.Item;
@@ -21,9 +23,11 @@ import net.minecraft.world.phys.Vec3;
 public final class MinerGameTest {
     private static final int APART = 80;
     private static final String WORKING_HOURS = "ecology_test:working_hours";
+    private static final String FREE_TIME = "ecology_test:free_time";
     private static final BlockPos STATION = new BlockPos(2, 1, 4);
     /** The first block that is not open yet. */
     private static final BlockPos FACE = STATION.east(3);
+    private static final BlockPos HALL = new BlockPos(1, 6, 7);
 
     @GameTest(maxTicks = 4_000, padding = APART, environment = WORKING_HOURS)
     public void aVillagerBecomesAMinerAndSellsTheDiamondsItDigs(GameTestHelper helper) {
@@ -93,6 +97,29 @@ public final class MinerGameTest {
         helper.onEachTick(() -> helper.assertBlockPresent(Blocks.STONE, STATION.offset(1, 2, 0)));
     }
 
+    /** Minecraft lets strolls underground end higher up, so without help this miner climbs the stairs and is gone. */
+    @GameTest(maxTicks = 3_200, padding = APART, environment = FREE_TIME)
+    public void aMinerWithTimeOffStaysOnTheLevelOfItsStation(GameTestHelper helper) {
+        mountain(helper);
+        stairs(helper);
+        Villager villager = miner(helper, STATION.east());
+        helper.onEachTick(() -> helper.assertTrue(helper.relativePos(villager.blockPosition()).getY() <= STATION.getY() + 3,
+                "it should not climb out of its mine"));
+        helper.runAfterDelay(3_000, () -> {
+            helper.assertTrue(villager.getVillagerData().profession().is(Miners.PROFESSION), "it should keep its job");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 1_000, padding = APART, environment = FREE_TIME)
+    public void aMinerWithTimeOffComesBackToItsStation(GameTestHelper helper) {
+        mountain(helper);
+        stairs(helper);
+        Villager villager = miner(helper, HALL);
+        helper.succeedWhen(() -> helper.assertTrue(villager.blockPosition().closerThan(helper.absolutePos(STATION), 4),
+                "it should walk back down"));
+    }
+
     @GameTest(maxTicks = 1_200, padding = APART, environment = WORKING_HOURS)
     public void theToolsmithWorksAtAnAnvil(GameTestHelper helper) {
         mountain(helper);
@@ -138,6 +165,34 @@ public final class MinerGameTest {
 
     private static MerchantOffer offer(Villager villager, Item item) {
         return villager.getOffers().stream().filter(offer -> offer.getResult().is(item)).findFirst().orElse(null);
+    }
+
+    private static Villager miner(GameTestHelper helper, BlockPos place) {
+        Villager villager = helper.spawn(EntityTypes.VILLAGER, place);
+        villager.setVillagerData(villager.getVillagerData().withProfession(helper.getLevel().registryAccess(), Miners.PROFESSION));
+        // Its brain still belongs to a villager without a job, and would forget the station.
+        villager.refreshBrain(helper.getLevel());
+        villager.getBrain().setMemory(MemoryModuleType.JOB_SITE,
+                GlobalPos.of(helper.getLevel().dimension(), helper.absolutePos(STATION)));
+        return villager;
+    }
+
+    /** From the tunnel up and round a corner to a hall. Not farther away, because the land there may stand still. */
+    private static void stairs(GameTestHelper helper) {
+        for (int step = 0; step <= 2; step++) {
+            open(helper, FACE.offset(step, step, 0));
+        }
+        open(helper, FACE.offset(2, 3, 1));
+        open(helper, FACE.offset(2, 4, 2));
+        for (int x = 0; x <= 7; x++) {
+            open(helper, new BlockPos(x, HALL.getY(), HALL.getZ()));
+        }
+    }
+
+    private static void open(GameTestHelper helper, BlockPos floor) {
+        for (int height = 0; height <= 2; height++) {
+            helper.setBlock(floor.above(height), Blocks.AIR);
+        }
     }
 
     private static Villager villager(GameTestHelper helper) {

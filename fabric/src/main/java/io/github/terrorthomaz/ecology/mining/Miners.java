@@ -67,6 +67,7 @@ public final class Miners {
                 }
                 if (isOn) {
                     villager.getGoalSelector().addGoal(0, new MineGoal(villager, this));
+                    villager.getGoalSelector().addGoal(0, new StayNearGoal(villager));
                 }
             }
         });

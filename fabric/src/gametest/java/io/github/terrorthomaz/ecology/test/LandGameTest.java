@@ -8,10 +8,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.phys.Vec3;
 
 /** Checks how the land changes and recovers, and that it stays away from what players build. */
 public final class LandGameTest {
@@ -74,6 +78,34 @@ public final class LandGameTest {
             helper.assertBlockPresent(Blocks.GRASS_BLOCK, TRAIL);
             helper.succeed();
         });
+    }
+
+    /** At the edge of the loaded land it cannot see whether the next block is wild, so it has to wait and not forget. */
+    @GameTest(maxTicks = 100, padding = APART)
+    public void landAtTheEdgeOfTheLoadedWorldRecoversLater(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ChunkPos far = ChunkPos.containing(helper.absolutePos(BlockPos.ZERO).offset(0, 0, 20_000));
+        BlockPos ground = new BlockPos(far.getMinBlockX(), helper.absolutePos(BlockPos.ZERO).getY(), far.getMinBlockZ() + 8);
+        // Without telling the blocks next to it, because that would load the next chunk.
+        int quietly = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        level.setBlock(ground, Blocks.DIRT.defaultBlockState(), quietly);
+        level.setBlock(ground.above(), Blocks.AIR.defaultBlockState(), quietly);
+        helper.assertTrue(level.getChunkSource().getChunkNow(far.x() - 1, far.z()) == null, "the next chunk should not be loaded");
+        Mob pig = EntityTypes.PIG.create(level, EntitySpawnReason.COMMAND);
+        pig.setPos(Vec3.atBottomCenterOf(ground.above()));
+        for (int i = 0; i < 200; i++) {
+            // One meal in six leaves dung, which makes grass grow.
+            land().ate(pig, false);
+        }
+        land().recoverAt(level, ground, level.getGameTime() + DAY);
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                level.getChunk(far.x() + x, far.z() + z);
+            }
+        }
+        land().recoverAt(level, ground, level.getGameTime() + DAY);
+        helper.assertTrue(level.getBlockState(ground).is(Blocks.GRASS_BLOCK), "the grass should grow as soon as the land around is loaded");
+        helper.succeed();
     }
 
     @GameTest(maxTicks = 100, padding = APART)

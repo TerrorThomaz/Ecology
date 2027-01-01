@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -42,10 +43,11 @@ public final class Nature {
                 && BlockPos.betweenClosedStream(from, to).allMatch(pos -> isNatural(level.getBlockState(pos)));
     }
 
-    /** Whether all the land within this distance is loaded. Only for distances of less than a chunk. */
+    /** Whether all the land within this distance is loaded. */
     public static boolean isReady(ServerLevel level, BlockPos centre, int radius) {
-        return isReady(level, centre.offset(-radius, 0, -radius)) && isReady(level, centre.offset(radius, 0, radius))
-                && isReady(level, centre.offset(-radius, 0, radius)) && isReady(level, centre.offset(radius, 0, -radius));
+        return ChunkPos.rangeClosed(ChunkPos.containing(centre.offset(-radius, 0, -radius)),
+                ChunkPos.containing(centre.offset(radius, 0, radius))).allMatch(
+                chunk -> level.getChunkSource().getChunkNow(chunk.x(), chunk.z()) != null);
     }
 
     public static boolean isReady(ServerLevel level, BlockPos pos) {

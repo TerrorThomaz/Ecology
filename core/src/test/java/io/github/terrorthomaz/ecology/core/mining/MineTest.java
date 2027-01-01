@@ -25,6 +25,7 @@ class MineTest {
         private final Map<Cell, Kind> special = new HashMap<>();
         private final Set<Cell> holes = new HashSet<>();
         private final Set<Cell> torches = new HashSet<>();
+        private final Set<Cell> floorsAsked = new HashSet<>();
 
         void set(int x, int y, int z, Kind kind) {
             special.put(new Cell(x, y, z), kind);
@@ -52,6 +53,7 @@ class MineTest {
 
         @Override
         public boolean hasFloor(int x, int y, int z) {
+            floorsAsked.add(new Cell(x, y, z));
             return !holes.contains(new Cell(x, y, z));
         }
 
@@ -255,6 +257,36 @@ class MineTest {
         while (!mine.isFinished()) {
             assertNull(mine.next(mountain, stock));
         }
+    }
+
+    /** Otherwise it would walk to and fro between the two for ever, and never try the sides where it can dig. */
+    @Test
+    void triesTheOtherSidesWhenItCannotReachTwoOfThem() {
+        mountain.open(0, 1);
+        mountain.open(-1, 0);
+        for (int tries = 0; tries < 20; tries++) {
+            Task task = mine.next(mountain, stock);
+            assertTrue(task != null);
+            if (task.standX() < 0) {
+                return;
+            }
+            mine.cannotReach(task);
+        }
+        throw new AssertionError("it should get to the third side");
+    }
+
+    /** Land that is not loaded counts as closed, and looking for a floor there would make the server wait for it. */
+    @Test
+    void asksNothingMoreAboutClosedLand() {
+        for (int x = 6; x <= 60; x++) {
+            for (int y = -1; y <= 8; y++) {
+                for (int z = -60; z <= 60; z++) {
+                    mountain.set(x, y, z, Kind.CLOSED);
+                }
+            }
+        }
+        digOut();
+        assertTrue(mountain.floorsAsked.stream().allMatch(floor -> mountain.at(floor.x, floor.y, floor.z) != Kind.CLOSED));
     }
 
     @Test
